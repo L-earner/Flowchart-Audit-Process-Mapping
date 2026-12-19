@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { ProcessGraph, ProcessNode, NodeType, ControlType } from "../types";
-import { NODE_TYPES } from "../types";
+import type { ProcessGraph, ProcessNode, NodeType, ControlType, ExecutionMethod } from "../types";
+import { NODE_TYPES, CONTROL_PURPOSES, EXECUTION_METHODS, sourceLabel } from "../types";
 
 const TYPE_LABEL: Record<NodeType, string> = {
   start: "Start",
@@ -10,13 +10,6 @@ const TYPE_LABEL: Record<NodeType, string> = {
   control: "Control",
   system: "Automated step",
 };
-
-const CONTROL_TYPES: ControlType[] = [
-  "preventive",
-  "detective",
-  "manual",
-  "automated",
-];
 
 interface NodeInspectorProps {
   graph: ProcessGraph;
@@ -33,7 +26,7 @@ export default function NodeInspector({
   onPatchControl,
   onDelete: _onDelete,
 }: NodeInspectorProps) {
-  const nodePoints = (graph.openPoints ?? []).filter((p) => p.nodeId === node.id);
+  const nodePoints = (graph.openPoints ?? []).filter((p) => !p.resolution && p.nodeId === node.id);
   return (
     <div className="pf-inspector">
       <label>Name</label>
@@ -56,10 +49,11 @@ export default function NodeInspector({
 
       <label>Lane</label>
       <select
+        disabled={node.type === "start" || node.type === "end"}
         value={node.actorId ?? ""}
         onChange={(e) => onPatch({ actorId: e.target.value || null })}
       >
-        <option value="">None (start and end only)</option>
+        <option value="" disabled>{node.type === "start" || node.type === "end" ? "No owner needed" : "Choose a lane"}</option>
         {graph.actors.map((a) => (
           <option key={a.id} value={a.id}>
             {a.name}
@@ -69,7 +63,7 @@ export default function NodeInspector({
 
       {node.source && (
         <div className="pf-source-quote">
-          <span>From the source</span>
+          <span>{sourceLabel(node)}</span>
           <blockquote>“{node.source}”</blockquote>
         </div>
       )}
@@ -99,20 +93,32 @@ export default function NodeInspector({
           <ControlIdInput
             key={node.id}
             value={node.control?.controlId ?? ""}
+            inUse={(id) => graph.nodes.some((n) => n.id !== node.id &&
+              n.control?.controlId?.trim().toUpperCase() === id.toUpperCase())}
             onCommit={(controlId) => onPatchControl({ controlId })}
           />
-          <label>Control type</label>
+          <label htmlFor="control-purpose">Control purpose</label>
           <select
-            value={node.control?.controlType ?? "manual"}
+            id="control-purpose"
+            value={node.control?.controlType ?? "unknown"}
             onChange={(e) =>
               onPatchControl({ controlType: e.target.value as ControlType })
             }
           >
-            {CONTROL_TYPES.map((t) => (
+            {CONTROL_PURPOSES.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
             ))}
+          </select>
+
+          <label htmlFor="control-method">Execution method</label>
+          <select
+            id="control-method"
+            value={node.control?.executionMethod ?? "unknown"}
+            onChange={(e) => onPatchControl({ executionMethod: e.target.value as ExecutionMethod })}
+          >
+            {EXECUTION_METHODS.map((method) => <option key={method}>{method}</option>)}
           </select>
 
           <label>Risk addressed</label>
@@ -138,25 +144,35 @@ export default function NodeInspector({
  * Edited as a draft and committed on blur/Enter: committing every keystroke
  * would let auto-numbering refill the field the moment it's cleared.
  */
-function ControlIdInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+function ControlIdInput({ value, inUse, onCommit }: { value: string; inUse: (id: string) => boolean; onCommit: (v: string) => void }) {
+  const [duplicate, setDuplicate] = useState(false);
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
     const next = draft.trim();
+    if (next && inUse(next)) {
+      setDuplicate(true);
+      setDraft(value);
+      return;
+    }
     if (next && next !== value) onCommit(next);
     else setDraft(value);
   };
   return (
-    <input
-      value={draft}
-      placeholder="e.g. C-01"
-      title="Reference used in the Risk & Control Matrix. Leave as-is to keep auto-numbering."
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") setDraft(value);
-      }}
-    />
+    <>
+      <input
+        aria-label="Control ID"
+        value={draft}
+        placeholder="e.g. C-01"
+        title="Reference used in the Risk & Control Matrix. Leave as-is to keep auto-numbering."
+        onChange={(e) => { setDraft(e.target.value); setDuplicate(false); }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") setDraft(value);
+        }}
+      />
+      {duplicate && <p className="pf-warn" role="alert">That ID is already in use. The original ID was kept.</p>}
+    </>
   );
 }

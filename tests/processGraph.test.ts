@@ -58,7 +58,7 @@ test("control nodes need a valid control type and a risk", () => {
   g.nodes[1] = { ...g.nodes[1], type: "control" };
   assert.ok(validateProcessGraph(g).errors.includes("control node p has no control details"));
 
-  g.nodes[1].control = { controlType: "sometimes" as never, riskAddressed: " " };
+  g.nodes[1].control = { controlType: "sometimes" as never, executionMethod: "unknown", riskAddressed: " " };
   const { errors } = validateProcessGraph(g);
   assert.ok(errors.includes("control node p has an invalid control type"));
   assert.ok(errors.includes("control node p has no risk addressed"));
@@ -76,8 +76,9 @@ test("normalizeProcessGraph backfills missing control metadata without inventing
   g.nodes[1] = { ...g.nodes[1], type: "control" };
   const normalized = normalizeProcessGraph(g);
   assert.deepEqual(normalized.nodes[1].control, {
-    controlType: "manual",
-    riskAddressed: "Not specified.",
+    controlType: "unknown",
+    executionMethod: "unknown",
+    riskAddressed: "",
   });
   assert.equal(validateProcessGraph(normalized).ok, true);
 });

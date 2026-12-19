@@ -29,13 +29,13 @@ test("throws with validation details when the graph is structurally wrong", () =
   assert.throws(() => parseGraphJson(JSON.stringify(bad)), /failed validation: .*unknown target ghost/);
 });
 
-test("repairs a step with a missing lane from its neighbour", () => {
+test("flags a missing owner instead of guessing from neighbours", () => {
   const g = tinyGraph();
   g.actors.push({ id: "mgr", name: "Manager" });
   g.nodes.push({ id: "q", type: "process", label: "Review", actorId: "nobody" });
   g.edges.push({ id: "e3", source: "p", target: "q" });
   const parsed = parseGraphJson(JSON.stringify(g));
-  assert.equal(parsed.nodes.find((n) => n.id === "q")?.actorId, "clerk");
+  assert.equal(parsed.nodes.find((n) => n.id === "q")?.actorId, "unassigned");
 });
 
 test("turns labelled forks off a process node into an explicit decision", () => {
@@ -58,7 +58,7 @@ test("backfills missing control details", () => {
   const g = tinyGraph();
   g.nodes[1] = { ...g.nodes[1], type: "control" };
   const parsed = parseGraphJson(JSON.stringify(g));
-  assert.equal(parsed.nodes[1].control?.riskAddressed, "Not specified.");
+  assert.equal(parsed.nodes[1].control?.riskAddressed, "");
 });
 
 test("parseOpsJson keeps well-formed ops and drops malformed ones with reasons", () => {

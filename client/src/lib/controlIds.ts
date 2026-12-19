@@ -1,3 +1,4 @@
+import { DEFAULT_CONTROL } from "../types";
 import type { ProcessGraph } from "../types";
 import { flowOrder } from "./flowOrder";
 
@@ -55,8 +56,7 @@ export function assignControlIds(graph: ProcessGraph, previous?: ProcessGraph | 
     return {
       ...n,
       control: {
-        controlType: n.control?.controlType ?? "manual",
-        riskAddressed: n.control?.riskAddressed ?? "",
+        ...DEFAULT_CONTROL,
         ...n.control,
         controlId,
       },

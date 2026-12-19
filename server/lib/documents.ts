@@ -35,6 +35,7 @@ export async function fileToInput(file: {
     const { value } = await mammoth.extractRawText({ buffer });
     return {
       kind: "text",
+      filename: originalname,
       text: `# ${originalname}\n\n${value}`,
     };
   }
@@ -44,7 +45,7 @@ export async function fileToInput(file: {
   }
 
   if (mimetype.startsWith("text/") || name.match(/\.(txt|md|csv)$/)) {
-    return { kind: "text", text: `# ${originalname}\n\n${buffer.toString("utf-8")}` };
+    return { kind: "text", filename: originalname, text: `# ${originalname}\n\n${buffer.toString("utf-8")}` };
   }
 
   throw new Error(

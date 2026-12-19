@@ -26,7 +26,7 @@ export function orderedOpenPoints(graph: ProcessGraph): OpenPoint[] {
  */
 export function questionsForOwner(graph: ProcessGraph): string {
   const label = new Map(graph.nodes.map((n) => [n.id, n.label]));
-  const points = orderedOpenPoints(graph);
+  const points = orderedOpenPoints(graph).filter((p) => !p.resolution);
   if (!points.length) return "";
   const lines = points.map((p, i) => {
     const step = p.nodeId && label.get(p.nodeId);

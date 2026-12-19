@@ -1,3 +1,4 @@
+import { DEFAULT_CONTROL } from "../types";
 import type {
   ProcessGraph,
   ProcessEdge,
@@ -56,7 +57,7 @@ export function addNode(
     actorId: type === "start" || type === "end" ? null : actorId,
     ...(position ? { position } : {}),
     ...(type === "control"
-      ? { control: { controlType: "manual", riskAddressed: "" } as ControlInfo }
+      ? { control: { ...DEFAULT_CONTROL } }
       : {}),
   };
   return { graph: { ...graph, nodes: [...graph.nodes, node] }, nodeId: id };
@@ -76,7 +77,7 @@ export function updateNode(
         next.actorId = null;
       }
       if (patch.type === "control" && !next.control) {
-        next.control = { controlType: "manual", riskAddressed: "" };
+        next.control = { ...DEFAULT_CONTROL };
       }
       if (patch.type && patch.type !== "control") {
         delete next.control;
@@ -98,8 +99,7 @@ export function updateControl(
         ? {
             ...n,
             control: {
-              controlType: n.control?.controlType ?? "manual",
-              riskAddressed: n.control?.riskAddressed ?? "",
+              ...DEFAULT_CONTROL,
               ...n.control,
               ...patch,
             },
@@ -125,11 +125,15 @@ export function deleteNode(graph: ProcessGraph, nodeId: string): ProcessGraph {
   };
 }
 
-/** Mark an open point as resolved (removes it; undo brings it back). */
-export function resolveOpenPoint(graph: ProcessGraph, pointId: string): ProcessGraph {
+/** Keep the original question with its dated response. */
+export function resolveOpenPoint(graph: ProcessGraph, pointId: string, response: string): ProcessGraph {
+  if (!response.trim()) return graph;
+  const resolution = { response: response.trim(), date: new Date().toISOString() };
   return {
     ...graph,
-    openPoints: (graph.openPoints ?? []).filter((p) => p.id !== pointId),
+    openPoints: (graph.openPoints ?? []).map((point) =>
+      point.id === pointId ? { ...point, resolution } : point,
+    ),
   };
 }
 

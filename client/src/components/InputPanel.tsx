@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { SAMPLE_WALKTHROUGH } from "../lib/sample";
 import Icon from "./Icon";
 
-export type InputTab = "paste" | "upload" | "live";
+export type InputTab = "paste" | "live";
 
 interface InputPanelProps {
   tab: InputTab;
@@ -23,9 +23,8 @@ interface InputPanelProps {
   hasGraph: boolean;
 }
 
-const TABS: Array<{ id: InputTab; label: string; icon: "text" | "upload" | "mic" }> = [
-  { id: "paste", label: "Notes", icon: "text" },
-  { id: "upload", label: "Document", icon: "upload" },
+const TABS: Array<{ id: InputTab; label: string; icon: "text" | "mic" }> = [
+  { id: "paste", label: "Notes & files", icon: "text" },
   { id: "live", label: "Live", icon: "mic" },
 ];
 
@@ -54,7 +53,7 @@ export default function InputPanel({
     const isImage = file.type.startsWith("image/");
     return (isPdf && !supportsPdf) || (isImage && !supportsImages);
   });
-  const action = hasGraph ? "Replace map" : "Map the process";
+  const action = hasGraph ? "Create a new map" : "Create process map";
 
   return (
     <div className="pf-input">
@@ -83,7 +82,7 @@ export default function InputPanel({
             placeholder="Paste meeting notes, a transcript, or a procedure description."
             value={text}
             onChange={(e) => setText(e.target.value)}
-            rows={11}
+            rows={6}
           />
           <div className="pf-row-between">
             <button className="pf-link" type="button" onClick={() => setText(SAMPLE_WALKTHROUGH)} disabled={busy}>
@@ -91,18 +90,6 @@ export default function InputPanel({
             </button>
             <span className="pf-meta">{text.trim() ? `${text.trim().split(/\s+/).length} words` : ""}</span>
           </div>
-          <button
-            className="pf-primary pf-block"
-            disabled={busy || Boolean(blockedReason) || !text.trim()}
-            onClick={() => onExtract({ text })}
-          >
-            {busy ? "Mapping the process…" : action}
-          </button>
-        </div>
-      )}
-
-      {tab === "upload" && (
-        <div className="pf-tabpane">
           <button
             type="button"
             className="pf-dropzone"
@@ -130,10 +117,14 @@ export default function InputPanel({
           />
           {files.length > 0 && (
             <ul className="pf-filelist">
-              {files.map((f) => (
-                <li key={f.name}>
+              {files.map((f, index) => (
+                <li key={index}>
                   <Icon name="file" size={14} />
                   {f.name}
+                  <button type="button" className="pf-link" aria-label={`Remove ${f.name}`} onClick={() => {
+                    setFiles(files.filter((_, i) => i !== index));
+                    if (fileRef.current) fileRef.current.value = "";
+                  }}>Remove</button>
                 </li>
               ))}
             </ul>
@@ -144,16 +135,6 @@ export default function InputPanel({
               {!supportsPdf && " Choose a Gemini model for PDFs."}
             </p>
           )}
-          <label className="pf-field-label" htmlFor="pf-context">
-            Extra context (optional)
-          </label>
-          <textarea
-            id="pf-context"
-            placeholder="e.g. Focus on the approval steps."
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={3}
-          />
           <button
             className="pf-primary pf-block"
             disabled={

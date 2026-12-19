@@ -90,10 +90,12 @@ test("live ops keep open points and source quotes", () => {
   assert.match(graph.nodes.find((n) => n.id === "three_way")!.source!, /three-way match/);
 });
 
-test("resolving an open point removes just that one", () => {
-  const g = edit.resolveOpenPoint(sampleGraph(), "op_approval_limits");
-  assert.equal(g.openPoints!.length, 4);
-  assert.ok(!g.openPoints!.some((p) => p.id === "op_approval_limits"));
+test("resolving a question keeps its response but removes the follow-up and flag", () => {
+  const g = edit.resolveOpenPoint(sampleGraph(), "op_approval_limits", "Signed by director");
+  assert.equal(g.openPoints!.length, 5);
+  assert.equal(g.openPoints!.find((p) => p.id === "op_approval_limits")?.resolution?.response, "Signed by director");
+  assert.doesNotMatch(questionsForOwner(g), /Do higher-value/);
+  assert.equal(layout(g, "flowchart").nodes.find((n) => n.id === "approve_req")?.data.openPoints, 0);
 });
 
 test("open points are listed in process order", () => {

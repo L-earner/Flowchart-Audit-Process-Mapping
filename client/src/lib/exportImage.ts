@@ -9,8 +9,8 @@ function download(dataUrl: string, filename: string) {
   a.click();
 }
 
-export function exportJson(graph: ProcessGraph) {
-  const blob = new Blob([JSON.stringify(graph, null, 2)], {
+export function exportJson(graph: ProcessGraph, viewMode: ViewMode) {
+  const blob = new Blob([JSON.stringify({ graph, viewMode }, null, 2)], {
     type: "application/json",
   });
   const url = URL.createObjectURL(blob);
@@ -37,7 +37,8 @@ export async function exportPng(graph: ProcessGraph, viewMode: ViewMode) {
   const height = Math.ceil(bounds.height + EXPORT_PADDING * 2);
   const dataUrl = await toPng(viewport, {
     backgroundColor: "#ffffff",
-    pixelRatio: 2,
+    // Bound output memory and individual canvas dimensions on large maps.
+    pixelRatio: Math.min(2, Math.sqrt(18_000_000 / (width * height)), 16000 / Math.max(width, height)),
     width,
     height,
     style: {

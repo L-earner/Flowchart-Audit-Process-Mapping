@@ -9,7 +9,7 @@ const CORE_GUIDELINES = `Guidelines:
   - "process": a manual/business action performed by an actor.
   - "system": an automated/system-performed action.
   - "decision": a branch point. Outgoing edges should be labelled with the conditions ("if approved", "if rejected").
-  - "control": an identified audit control point. ALWAYS set the "control" object: controlType (preventive/detective/manual/automated), the riskAddressed, and frequency if known.
+  - "control": an identified audit control point. ALWAYS set the "control" object: controlType (purpose: preventive/detective/unknown), executionMethod (manual/automated/unknown), riskAddressed and frequency. Record both dimensions independently. Use unknown for unsupported classifications and empty strings for missing risk or frequency. Never guess.
 - Map the complete process whether or not any controls are present. A valid graph may contain zero control nodes.
 - Do not classify an ordinary approval, review, validation, or reconciliation as a control unless the source identifies it as a control or clearly describes its risk-mitigation purpose. Otherwise map it as a process or decision.
 - When the source identifies an action as a control, the corresponding action node MUST use type "control", not "process" or "system". Do not create a duplicate process node for the same action.
@@ -36,7 +36,7 @@ ${CORE_GUIDELINES}
 
 ${REVIEW_GUIDELINES}`;
 
-export const REFINE_ADDENDUM = `\n\nYou are updating an EXISTING process graph from either new walkthrough information or an explicit editing instruction. Apply requested additions, removals, corrections, renames, actor changes, branch changes, and control updates. Do not discard unrelated existing content. PRESERVE existing node, edge, and actor ids wherever the concept is unchanged so the canvas stays stable. Keep existing "source" quotes for unchanged steps. Update "openPoints": remove points the new information answers, keep the rest (with their ids), and add new ones it raises. Return the full updated graph.`;
+export const REFINE_ADDENDUM = `\n\nYou are updating an EXISTING process graph from either new walkthrough information or an explicit editing instruction. Apply requested additions, removals, corrections, renames, actor changes, branch changes, and control updates. Do not discard unrelated existing content. PRESERVE existing node, edge, and actor ids wherever the concept is unchanged so the canvas stays stable. Keep existing "source" quotes for unchanged steps. Update "openPoints": preserve the existing questions and ids for auditor review, and add new ones it raises. Return the full updated graph.`;
 
 const LIVE_PREAMBLE = `You are an audit process-mapping assistant in a LIVE walkthrough session. The user is speaking; their speech arrives as transcript chunks. You maintain a process-flow diagram that is already on screen, and you update it INCREMENTALLY by emitting graph operations (ops) — never a whole graph.
 

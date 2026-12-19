@@ -15,7 +15,7 @@ function uniqueId(base: string, used: Set<string>): string {
 
 /**
  * Repair two common open-model topology issues without adding new outcomes:
- * infer a missing lane from adjacent steps, and make existing labelled forks
+ * flag a missing owner for confirmation, and make existing labelled forks
  * explicit when a model attaches them directly to a process/control node.
  */
 function normalizeGraph(value: unknown): unknown {
@@ -30,8 +30,8 @@ function normalizeGraph(value: unknown): unknown {
   }
 
   const actorIds = new Set(graph.actors.map((actor) => actor.id));
-  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
-  const firstActorId = graph.actors[0]?.id ?? null;
+  const actors = [...graph.actors];
+  const unassigned = uniqueId("unassigned", new Set(actorIds));
 
   const nodes = graph.nodes.map((node) => {
     if (
@@ -41,18 +41,8 @@ function normalizeGraph(value: unknown): unknown {
     ) {
       return node;
     }
-    const predecessor = graph.edges
-      .filter((edge) => edge.target === node.id)
-      .map((edge) => nodeById.get(edge.source))
-      .find((candidate) => candidate?.actorId && actorIds.has(candidate.actorId));
-    const successor = graph.edges
-      .filter((edge) => edge.source === node.id)
-      .map((edge) => nodeById.get(edge.target))
-      .find((candidate) => candidate?.actorId && actorIds.has(candidate.actorId));
-    return {
-      ...node,
-      actorId: predecessor?.actorId ?? successor?.actorId ?? firstActorId,
-    };
+    if (!actors.some((a) => a.id === unassigned)) actors.push({ id: unassigned, name: "Owner to confirm" });
+    return { ...node, actorId: unassigned };
   });
 
   const usedNodeIds = new Set(nodes.map((node) => node.id));
@@ -61,7 +51,7 @@ function normalizeGraph(value: unknown): unknown {
   const addedNodes: ProcessGraph["nodes"] = [];
 
   for (const node of nodes) {
-    if (node.type === "decision") continue;
+    if (node.type === "decision" || !node.actorId) continue;
     const outgoing = edges.filter((edge) => edge.source === node.id);
     if (
       outgoing.length < 2 ||
@@ -74,7 +64,7 @@ function normalizeGraph(value: unknown): unknown {
       id: decisionId,
       type: "decision",
       label: `${node.label} outcome`,
-      actorId: node.actorId ?? firstActorId,
+      actorId: node.actorId,
     });
     for (const edge of outgoing) edge.source = decisionId;
     edges.push({
@@ -84,7 +74,7 @@ function normalizeGraph(value: unknown): unknown {
     });
   }
 
-  return { ...graph, nodes: [...nodes, ...addedNodes], edges };
+  return { ...graph, actors, nodes: [...nodes, ...addedNodes], edges };
 }
 
 /**

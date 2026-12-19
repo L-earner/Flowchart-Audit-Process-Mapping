@@ -1,7 +1,8 @@
 // Written process narrative, generated deterministically from the graph (no
 // model call): numbered steps in reading order, decisions spelled out with
 // their branches, and the key controls. Exported as a Word document.
-import type { ProcessGraph } from "../types";
+import { reviewSummary } from "./graphQuality";
+import { sourceLabel, type ProcessGraph } from "../types";
 import { flowOrder } from "./flowOrder";
 import { assignControlIds } from "./controlIds";
 import { buildRcm, downloadBlob, fileSlug, type RcmRow } from "./rcm";
@@ -11,6 +12,7 @@ export interface NarrativeStep {
   number: number;
   text: string;
   isControl: boolean;
+  evidence?: string;
 }
 
 export interface Narrative {
@@ -19,7 +21,8 @@ export interface Narrative {
   participants: Array<{ name: string; steps: number; controls: number }>;
   steps: NarrativeStep[];
   controls: RcmRow[];
-  openPoints: Array<{ kind: string; step: string; issue: string; question: string }>;
+  review: ReturnType<typeof reviewSummary>;
+  openPoints: Array<{ kind: string; step: string; issue: string; question: string; response: string }>;
 }
 
 const sentence = (s: string) => {
@@ -59,7 +62,7 @@ export function buildNarrative(input: ProcessGraph): Narrative {
     if (n.description?.trim()) parts.push(sentence(n.description));
 
     if (n.type === "control" && n.control) {
-      const meta = [n.control.controlType, n.control.frequency?.trim()].filter(Boolean).join(", ");
+      const meta = [n.control.controlType, n.control.executionMethod, n.control.frequency?.trim() || "frequency unknown"].join(", ");
       parts.push(
         `This is control ${n.control.controlId}${meta ? ` (${meta})` : ""}, addressing the risk: ${sentence(
           n.control.riskAddressed || "not recorded",
@@ -96,7 +99,12 @@ export function buildNarrative(input: ProcessGraph): Narrative {
       }
     }
 
-    return { number: number.get(n.id)!, text: parts.join(" "), isControl: n.type === "control" };
+    return {
+      number: number.get(n.id)!,
+      text: parts.join(" "),
+      isControl: n.type === "control",
+      evidence: n.source ? `${sourceLabel(n)} · “${n.source}”` : undefined,
+    };
   });
 
   const participants = graph.actors.map((a) => ({
@@ -111,18 +119,20 @@ export function buildNarrative(input: ProcessGraph): Narrative {
     participants,
     steps,
     controls: buildRcm(graph),
+    review: reviewSummary(graph),
     openPoints: orderedOpenPoints(graph).map((p) => ({
       kind: KIND_LABEL[p.kind],
       step: p.nodeId && number.has(p.nodeId) ? `${number.get(p.nodeId)}. ${byId.get(p.nodeId)!.label}` : "Whole process",
       issue: p.issue,
       question: p.question,
+      response: p.resolution ? `Resolved ${p.resolution.date.slice(0, 10)} (UTC) · ${p.resolution.response}` : "Open",
     })),
   };
 }
 
 /** Plain-text rendering (used for tests and "copy as text"). */
 export function narrativeToText(n: Narrative): string {
-  const lines = [n.title, ""];
+  const lines = [n.title, n.review.status, ...n.review.warnings, ""];
   if (n.summary) lines.push(n.summary, "");
   lines.push("Participants:");
   for (const p of n.participants) lines.push(`- ${p.name}: ${p.steps} step(s), ${p.controls} control(s)`);
@@ -130,10 +140,10 @@ export function narrativeToText(n: Narrative): string {
   for (const s of n.steps) lines.push(`${s.number}. ${s.text}`);
   lines.push("", "Key controls:");
   if (!n.controls.length) lines.push("- None mapped.");
-  for (const c of n.controls) lines.push(`- ${c.controlId} ${c.control} — ${c.owner}; ${c.controlType}; ${c.frequency}. Risk: ${c.risk}`);
+  for (const c of n.controls) lines.push(`- ${c.controlId} ${c.control} — ${c.owner}; ${c.controlType}, ${c.executionMethod}, ${c.frequency}. Risk: ${c.risk}`);
   if (n.openPoints.length) {
     lines.push("", "Open points to confirm:");
-    for (const p of n.openPoints) lines.push(`- [${p.kind}] ${p.step}: ${p.issue} Ask: ${p.question}`);
+    for (const p of n.openPoints) lines.push(`- [${p.kind}] ${p.step}: ${p.issue} Ask: ${p.question} ${p.response}`);
   }
   return lines.join("\n");
 }
@@ -165,6 +175,8 @@ export async function exportNarrativeDocx(graph: ProcessGraph) {
       children: [new d.TextRun({ text: `Process narrative · generated ${date}`, color: "667085", size: 18 })],
       spacing: { after: 240 },
     }),
+    new d.Paragraph({ children: [new d.TextRun({ text: n.review.status, bold: true })], spacing: { after: 160 } }),
+    ...n.review.warnings.map((warning) => new d.Paragraph({ text: warning, bullet: { level: 0 } })),
     ...(n.summary ? [new d.Paragraph({ children: [new d.TextRun(n.summary)], spacing: { after: 240 } })] : []),
     new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, children: [new d.TextRun("Participants")] }),
     table(
@@ -181,6 +193,7 @@ export async function exportNarrativeDocx(graph: ProcessGraph) {
           children: [
             new d.TextRun({ text: `${s.number}.\t`, bold: true }),
             new d.TextRun({ text: s.text, ...(s.isControl ? { color: "92400E" } : {}) }),
+            ...(s.evidence ? [new d.TextRun({ text: s.evidence, break: 1, italics: true, color: "526176", size: 18 })] : []),
           ],
           tabStops: [{ type: d.TabStopType.LEFT, position: 440 }],
         }),
@@ -188,8 +201,8 @@ export async function exportNarrativeDocx(graph: ProcessGraph) {
     new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, children: [new d.TextRun("Key controls")], spacing: { before: 320 } }),
     n.controls.length
       ? table(
-          ["ID", "Control activity", "Owner", "Type / frequency", "Risk addressed"],
-          n.controls.map((c) => [c.controlId, c.control, c.owner, `${c.controlType}; ${c.frequency}`, c.risk]),
+          ["ID", "Control activity", "Owner", "Purpose, method and frequency", "Risk addressed"],
+          n.controls.map((c) => [c.controlId, c.control, c.owner, `${c.controlType}, ${c.executionMethod}, ${c.frequency}`, c.risk]),
           [800, 2400, 1600, 1600, 2600],
         )
       : new d.Paragraph("No control points are mapped in this process yet."),
@@ -197,13 +210,13 @@ export async function exportNarrativeDocx(graph: ProcessGraph) {
       ? [
           new d.Paragraph({
             heading: d.HeadingLevel.HEADING_1,
-            children: [new d.TextRun("Open points to confirm")],
+            children: [new d.TextRun("Questions and responses")],
             spacing: { before: 320 },
           }),
           table(
-            ["Type", "Step", "Issue", "Question for the process owner"],
-            n.openPoints.map((p) => [p.kind, p.step, p.issue, p.question]),
-            [1200, 2000, 2900, 2900],
+            ["Type", "Step", "Issue and question", "Response"],
+            n.openPoints.map((p) => [p.kind, p.step, `${p.issue} ${p.question}`, p.response]),
+            [1200, 1800, 3600, 2400],
           ),
         ]
       : []),

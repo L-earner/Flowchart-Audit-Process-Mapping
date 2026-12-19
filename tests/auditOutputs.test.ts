@@ -70,7 +70,7 @@ test("ids dropped by an AI rewrite are restored from the previous graph", () => 
 test("live update_node ops keep the control's id", () => {
   const g = assignControlIds(sampleGraph());
   const { graph } = applyOps(g, [
-    { op: "update_node", id: "po_check", control: { controlType: "preventive", riskAddressed: "New risk" } },
+    { op: "update_node", id: "po_check", control: { controlType: "preventive", executionMethod: "unknown", riskAddressed: "New risk" } },
   ]);
   const ctrl = graph.nodes.find((n) => n.id === "po_check")!.control!;
   assert.equal(ctrl.controlId, "C-02");
@@ -98,7 +98,7 @@ test("RCM has one row per control with owner, risk, and neighbours", () => {
 
 test("RCM marks missing details instead of leaving blanks", () => {
   const g = tinyGraph();
-  g.nodes[1] = { ...g.nodes[1], type: "control", control: { controlType: "manual", riskAddressed: "" } };
+  g.nodes[1] = { ...g.nodes[1], type: "control", control: { controlType: "unknown", executionMethod: "manual", riskAddressed: "" } };
   const [row] = buildRcm(g);
   assert.equal(row.frequency, "Not recorded");
   assert.equal(row.risk, "Not recorded");
@@ -132,7 +132,7 @@ test("narrative reads in order and spells out decisions and controls", () => {
   assert.match(decision.text, /[Ii]f approved, go to step \d+ \(Create & issue PO\)/);
   assert.match(decision.text, /[Ii]f rejected, go to step \d+ \(Amend or cancel\)/);
   const control = n.steps.find((s) => s.isControl && s.text.includes("Three-way match"))!;
-  assert.match(control.text, /This is control C-03 \(detective, per invoice\)/i);
+  assert.match(control.text, /This is control C-03 \(detective, manual, per invoice\)/i);
   assert.equal(n.participants.find((p) => p.name === "AP Clerk")!.controls, 1);
   const text = narrativeToText(n);
   assert.match(text, /Key controls:\n- C-01 Approve requisition/);

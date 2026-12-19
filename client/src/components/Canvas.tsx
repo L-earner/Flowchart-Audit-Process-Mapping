@@ -129,7 +129,7 @@ export default function Canvas({
           : undefined;
         if (movedNode && !movedNode.id.startsWith("lane__")) {
           const current = graph.nodes.find((n) => n.id === movedNode.id);
-          // start/end markers live in the unassigned lane — don't reassign them.
+          // Start and end markers have no owner, regardless of display lane.
           if (current && current.type !== "start" && current.type !== "end") {
             const centerY = movedNode.position.y + 40;
             const lane = laid.lanes.find(

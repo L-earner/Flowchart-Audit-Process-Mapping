@@ -1,15 +1,11 @@
-import type { InputTab } from "./InputPanel";
-import Icon from "./Icon";
-
 interface EmptyStateProps {
   demoMode: boolean;
   keyMissing: boolean;
-  onStart: (tab: InputTab) => void;
   onOpenSample: () => void;
 }
 
-/** The canvas before there's a map: three ways in, plus a sample to explore. */
-export default function EmptyState({ demoMode, keyMissing, onStart, onOpenSample }: EmptyStateProps) {
+/** The canvas before there's a map: a sample to explore. */
+export default function EmptyState({ demoMode, keyMissing, onOpenSample }: EmptyStateProps) {
   if (demoMode) {
     return (
       <div className="pf-empty">
@@ -18,36 +14,20 @@ export default function EmptyState({ demoMode, keyMissing, onStart, onOpenSample
       </div>
     );
   }
-  const ways: Array<{ tab: InputTab; icon: "text" | "upload" | "mic"; title: string; body: string }> = [
-    { tab: "paste", icon: "text", title: "Paste walkthrough notes", body: "Meeting notes, a transcript or a procedure write-up." },
-    { tab: "upload", icon: "upload", title: "Upload a document", body: "Word, PDF, text, or a photo of a whiteboard." },
-    { tab: "live", icon: "mic", title: "Map a live walkthrough", body: "The map builds as the process owner talks you through it." },
-  ];
   return (
     <div className="pf-empty">
       <EmptyArt />
-      <h1>Start a process map</h1>
+      <h1>Map your walkthrough</h1>
       <p>
-        Give the assistant your walkthrough material. It draws the flow with lanes, decisions and controls, quotes
-        the source for each step, and lists what still needs confirming.
+        Turn walkthrough notes into an editable process map. Review controls and follow-up questions,
+        then download an Excel risk and control matrix or a Word narrative.
       </p>
-      <div className="pf-ways">
-        {ways.map((w) => (
-          <button key={w.tab} type="button" onClick={() => onStart(w.tab)}>
-            <span className="pf-way-icon">
-              <Icon name={w.icon} size={18} />
-            </span>
-            <strong>{w.title}</strong>
-            <span>{w.body}</span>
-          </button>
-        ))}
-      </div>
-      <button type="button" className="pf-link pf-sample-link" onClick={onOpenSample}>
-        Or open the sample purchase-to-pay map
+      <button type="button" className="pf-secondary pf-sample-link" onClick={onOpenSample}>
+        Explore the purchase-to-pay example
       </button>
       {keyMissing && (
         <p className="pf-empty-note">
-          To map your own material, add an AI key (GEMINI_API_KEY) to the server. The sample map works without one.
+          The example works without an AI connection.
         </p>
       )}
     </div>

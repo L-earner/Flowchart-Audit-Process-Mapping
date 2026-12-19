@@ -11,8 +11,7 @@ export interface ImportedDiagram {
 }
 
 /**
- * Accepts what the app's JSON export writes (a bare ProcessGraph) and the
- * fixture/API shape ({ graph, viewMode }). Throws a readable error otherwise.
+ * Accept both legacy bare graphs and backups that include the view mode.
  */
 export function parseImportedDiagram(text: string): ImportedDiagram {
   let data: unknown;
@@ -36,5 +35,8 @@ export function parseImportedDiagram(text: string): ImportedDiagram {
   }
   const viewMode =
     wrapped?.viewMode === "flowchart" || wrapped?.viewMode === "swimlane" ? wrapped.viewMode : undefined;
-  return { graph, viewMode };
+  // The original files are unavailable on import. A backup cannot attest
+  // to its own quotations.
+  const nodes = graph.nodes.map(({ sourceMatch, ...node }) => node);
+  return { graph: { ...graph, nodes }, viewMode };
 }

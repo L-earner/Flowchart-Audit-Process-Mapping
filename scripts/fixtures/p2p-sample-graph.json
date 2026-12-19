@@ -53,6 +53,7 @@
         "description": "Manager reviews requisition against department budget.",
         "control": {
           "controlType": "preventive",
+          "executionMethod": "manual",
           "riskAddressed": "Unauthorised or over-budget spend",
           "frequency": "Per requisition"
         },
@@ -88,7 +89,8 @@
         "actorId": "erp",
         "description": "System verifies PO value is within the approved requisition amount before dispatch.",
         "control": {
-          "controlType": "automated",
+          "controlType": "preventive",
+          "executionMethod": "automated",
           "riskAddressed": "PO / requisition value mismatch",
           "frequency": "Per PO"
         },
@@ -110,6 +112,7 @@
         "description": "AP clerk matches purchase order, goods receipt and invoice.",
         "control": {
           "controlType": "detective",
+          "executionMethod": "manual",
           "riskAddressed": "Paying for goods not received or at the wrong price",
           "frequency": "Per invoice"
         },

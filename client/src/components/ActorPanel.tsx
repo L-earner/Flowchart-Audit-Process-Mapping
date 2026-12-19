@@ -59,7 +59,13 @@ export default function ActorPanel({
                 title={`Delete lane (its ${nodeCount(actor.id)} step(s) move to the first lane)`}
                 aria-label="Delete lane"
                 disabled={actors.length === 1}
-                onClick={() => onDelete(actor.id)}
+                onClick={() => {
+                  const count = nodeCount(actor.id);
+                  const target = actors.find((a) => a.id !== actor.id);
+                  if (!count || window.confirm(`Delete "${actor.name}" and transfer ${count} step(s) to "${target?.name}"?`)) {
+                    onDelete(actor.id);
+                  }
+                }}
               >
                 <Icon name="trash" size={14} />
               </button>

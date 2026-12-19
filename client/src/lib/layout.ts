@@ -12,7 +12,7 @@ export interface ProcessNodeData extends Record<string, unknown> {
 function openPointCounts(graph: ProcessGraph): Map<string, number> {
   const counts = new Map<string, number>();
   for (const p of graph.openPoints ?? []) {
-    if (p.nodeId) counts.set(p.nodeId, (counts.get(p.nodeId) ?? 0) + 1);
+    if (!p.resolution && p.nodeId) counts.set(p.nodeId, (counts.get(p.nodeId) ?? 0) + 1);
   }
   return counts;
 }
@@ -350,18 +350,25 @@ function layoutFlowchart(graph: ProcessGraph): LayoutResult {
 export const LANE_LABEL_OFFSET = 180;
 
 function layoutSwimlane(graph: ProcessGraph): LayoutResult {
-  // Determine lane order: actors in declared order, plus an "unassigned" lane
-  // for start/end markers (actorId null).
-  const laneIds = [...graph.actors.map((a) => a.id)];
-  const hasUnassigned = graph.nodes.some((n) => n.actorId === null);
-  if (hasUnassigned) laneIds.push("__unassigned__");
+  // Display markers beside the activity they lead to or follow. This avoids
+  // a full-height connector without assigning ownership to a start or end.
+  const actors = new Map(graph.nodes.map((node) => [node.id, node.actorId]));
+  const laneOf = (node: ProcessNode) => {
+    if (node.actorId) return node.actorId;
+    const adjacent = node.type === "start"
+      ? graph.edges.find((e) => e.source === node.id)?.target
+      : graph.edges.find((e) => e.target === node.id)?.source;
+    return (adjacent && actors.get(adjacent)) || "__unassigned__";
+  };
+  const laneIds = graph.actors.map((a) => a.id);
+  if (graph.nodes.some((node) => laneOf(node) === "__unassigned__")) laneIds.push("__unassigned__");
 
   const laneIndex = new Map(laneIds.map((id, i) => [id, i]));
   const actorName = new Map(graph.actors.map((a) => [a.id, a.name]));
   const openCount = openPointCounts(graph);
   const laneHeights = laneIds.map((id) => {
     const maxNodeHeight = graph.nodes
-      .filter((node) => (node.actorId ?? "__unassigned__") === id)
+      .filter((node) => laneOf(node) === id)
       .reduce(
         (height, node) => Math.max(height, sizeFor(node.type).height),
         0,
@@ -383,7 +390,7 @@ function layoutSwimlane(graph: ProcessGraph): LayoutResult {
   const stepNodes: RFNode[] = graph.nodes.map((n) => {
     const pos = g.node(n.id);
     const { width, height } = sizeFor(n.type);
-    const li = laneIndex.get(n.actorId ?? "__unassigned__") ?? 0;
+    const li = laneIndex.get(laneOf(n)) ?? 0;
     const laneTop = laneTops[li];
     const laneHeight = laneHeights[li];
     const x = pos.x - width / 2 + LANE_LABEL_OFFSET;
@@ -410,7 +417,7 @@ function layoutSwimlane(graph: ProcessGraph): LayoutResult {
 
   for (const id of laneIds) {
     const laneNodes = stepNodes
-      .filter((node) => (node.data.node.actorId ?? "__unassigned__") === id)
+      .filter((node) => laneOf(node.data.node) === id)
       .sort((a, b) => a.position.x - b.position.x);
     let nextX = LANE_LABEL_OFFSET;
     for (const node of laneNodes) {

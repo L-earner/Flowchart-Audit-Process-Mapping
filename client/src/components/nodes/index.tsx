@@ -180,7 +180,8 @@ export function ControlNode({ data, selected }: NodeProps) {
       <EditableLabel nodeId={node.id} label={node.label} />
       {ctrl && (
         <div className="pf-control-meta">
-          <span className="pf-tag">{ctrl.controlType}</span>
+          <span className="pf-tag">{ctrl.controlType === "unknown" ? "Purpose?" : ctrl.controlType}</span>
+          <span className="pf-tag">{ctrl.executionMethod === "unknown" ? "Method?" : ctrl.executionMethod}</span>
           {ctrl.frequency && <span className="pf-tag pf-tag-muted">{ctrl.frequency}</span>}
         </div>
       )}

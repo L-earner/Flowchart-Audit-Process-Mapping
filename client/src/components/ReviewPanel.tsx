@@ -8,12 +8,11 @@ interface ReviewPanelProps {
   quality: GraphQuality;
   selectedNodeId: string | null;
   onShowStep: (nodeId: string) => void;
-  onResolve: (pointId: string) => void;
+  onResolve: (pointId: string, response: string) => void;
 }
 
 /** Map checks (structure) and the open points log (content) in one place. */
 export default function ReviewPanel({ graph, quality, selectedNodeId, onShowStep, onResolve }: ReviewPanelProps) {
-  const passed = Math.round((quality.score / 100) * 5);
   return (
     <>
       <section className="pf-section">
@@ -28,19 +27,20 @@ export default function ReviewPanel({ graph, quality, selectedNodeId, onShowStep
         </dl>
         {quality.warnings.length === 0 ? (
           <p className="pf-check-ok">
-            <Icon name="check" size={14} /> All 5 structure checks pass: start, end, connected steps, control
-            risks and labelled decisions.
+            <Icon name="check" size={14} /> No map issues detected by these checks.
           </p>
         ) : (
           <>
             <p className="pf-hint">
-              {passed} of 5 structure checks pass. Fix these on the map:
+              Select a flagged step to review it.
             </p>
             <ul className="pf-check-list">
-              {quality.warnings.map((warning) => (
-                <li key={warning}>
+              {quality.warnings.map(({ message, nodeId }, i) => (
+                <li key={i}>
                   <Icon name="alert" size={14} />
-                  {warning}
+                  {nodeId ? (
+                    <button type="button" className="pf-issue-link" onClick={() => onShowStep(nodeId)}>{message}</button>
+                  ) : message}
                 </li>
               ))}
             </ul>

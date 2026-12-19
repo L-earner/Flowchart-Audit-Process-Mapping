@@ -31,7 +31,7 @@ test("applies the model's ops and records them as the assistant turn", async () 
     {
       ops: [
         { op: "add_node", id: "check", type: "control", label: "Check", actorId: "clerk",
-          control: { controlType: "detective", riskAddressed: "Errors" } },
+          control: { controlType: "detective", executionMethod: "unknown", riskAddressed: "Errors" } },
         { op: "add_edge", id: "e3", source: "p", target: "check" },
       ],
     },

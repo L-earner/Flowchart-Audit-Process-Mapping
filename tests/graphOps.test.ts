@@ -71,13 +71,13 @@ test("add_edge for an existing connection only refreshes its label", () => {
   assert.equal(graph.edges.find((e) => e.id === "e1")?.label, "trigger");
 });
 
-test("start/end nodes are forced to have no actor; steps fall back to the first actor", () => {
-  const { graph } = applyOps(tinyGraph(), [
+test("start/end nodes are forced to have no actor; steps with unknown owners are rejected", () => {
+  const { graph, rejected } = applyOps(tinyGraph(), [
     { op: "add_node", id: "s2", type: "start", label: "Alt start", actorId: "clerk" },
     { op: "add_node", id: "p2", type: "process", label: "Orphan", actorId: "nobody" },
   ]);
   assert.equal(graph.nodes.find((n) => n.id === "s2")?.actorId, null);
-  assert.equal(graph.nodes.find((n) => n.id === "p2")?.actorId, "clerk");
+  assert.match(rejected[0].reason, /needs a valid actor/);
 });
 
 test("a step cannot be added before any actor exists", () => {
@@ -90,7 +90,7 @@ test("a step cannot be added before any actor exists", () => {
 
 test("control nodes always carry control details; changing type drops them", () => {
   const added = applyOps(tinyGraph(), [{ op: "update_node", id: "p", type: "control" }]).graph;
-  assert.deepEqual(added.nodes[1].control, { controlType: "manual", riskAddressed: "Not specified." });
+  assert.deepEqual(added.nodes[1].control, { controlType: "unknown", executionMethod: "unknown", riskAddressed: "" });
   const removed = applyOps(added, [{ op: "update_node", id: "p", type: "process" }]).graph;
   assert.equal(removed.nodes[1].control, undefined);
 });

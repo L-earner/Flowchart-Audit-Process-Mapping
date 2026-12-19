@@ -26,11 +26,15 @@ export const NODE_TYPES: NodeType[] = [
   "system",
 ];
 
-export type ControlType = "preventive" | "detective" | "manual" | "automated";
+export const CONTROL_PURPOSES = ["unknown", "preventive", "detective"] as const;
+export const EXECUTION_METHODS = ["unknown", "manual", "automated"] as const;
+export type ControlType = typeof CONTROL_PURPOSES[number];
+export type ExecutionMethod = typeof EXECUTION_METHODS[number];
 
 /** Extra metadata attached to `control`-type nodes (audit control points). */
 export interface ControlInfo {
   controlType: ControlType;
+  executionMethod: ExecutionMethod;
   /** The risk this control mitigates. */
   riskAddressed: string;
   /** How often the control runs, e.g. "per transaction", "monthly". */
@@ -57,6 +61,9 @@ export interface ProcessNode {
    * step, so a reviewer can trace every box back to its evidence.
    */
   source?: string;
+  /** A text match confirms wording only. The auditor still assesses relevance. */
+  sourceMatch?: string;
+  sourceChanged?: boolean;
   /** Canvas position; populated by layout/editing, not by extraction. */
   position?: { x: number; y: number };
 }
@@ -86,6 +93,8 @@ export interface OpenPoint {
   question: string;
   /** The step it concerns, or null for the process as a whole. */
   nodeId: string | null;
+  /** Only an auditor can resolve a question. Never part of the model schema. */
+  resolution?: { response: string; date: string };
 }
 
 export interface ProcessGraph {
@@ -100,10 +109,15 @@ export interface ProcessGraph {
 
 export type ViewMode = "flowchart" | "swimlane";
 
-const DEFAULT_CONTROL_INFO: ControlInfo = {
-  controlType: "manual",
-  riskAddressed: "Not specified.",
+export const DEFAULT_CONTROL: ControlInfo = {
+  controlType: "unknown",
+  executionMethod: "unknown",
+  riskAddressed: "",
 };
+
+export function missingDetail(value?: string): boolean {
+  return !value?.trim() || /^(not specified|not recorded|unknown|unspecified|tbd|n\/a)\.?$/i.test(value.trim());
+}
 
 /**
  * Backfill control metadata omitted by older graphs or non-strict model output.
@@ -121,21 +135,22 @@ export function normalizeProcessGraph(graph: ProcessGraph): ProcessGraph {
   const nodes = graph.nodes.map((node) => {
     if (!node || node.type !== "control") return node;
 
-    const control = node.control as Partial<ControlInfo> | undefined;
-    const controlType = ["preventive", "detective", "manual", "automated"].includes(
-      control?.controlType ?? "",
-    )
-      ? control!.controlType!
-      : DEFAULT_CONTROL_INFO.controlType;
-    const riskAddressed =
-      typeof control?.riskAddressed === "string" &&
-      control.riskAddressed.trim()
-        ? control.riskAddressed
-        : DEFAULT_CONTROL_INFO.riskAddressed;
+    const control = node.control;
+    // Older maps stored either purpose or method in controlType. The exact
+    // legacy placeholder pair was also used for missing control details.
+    const legacy: string | undefined = control?.controlType;
+    const controlType: ControlType = legacy === "preventive" || legacy === "detective" ? legacy : "unknown";
+    const riskAddressed = typeof control?.riskAddressed === "string" && !missingDetail(control.riskAddressed)
+      ? control.riskAddressed : "";
+    const executionMethod = control && EXECUTION_METHODS.includes(control.executionMethod)
+      ? control.executionMethod
+      : legacy === "automated" || (legacy === "manual" && riskAddressed)
+        ? legacy : "unknown";
 
     if (
       control &&
       control.controlType === controlType &&
+      control.executionMethod === executionMethod &&
       control.riskAddressed === riskAddressed
     ) {
       return node;
@@ -147,6 +162,7 @@ export function normalizeProcessGraph(graph: ProcessGraph): ProcessGraph {
       control: {
         ...control,
         controlType,
+        executionMethod,
         riskAddressed,
       },
     };
@@ -182,6 +198,7 @@ function normalizeOpenPoints(graph: ProcessGraph): OpenPoint[] | undefined {
     const kind = OPEN_POINT_KINDS.includes(p?.kind as OpenPointKind) ? (p!.kind as OpenPointKind) : "gap";
     const nodeId = typeof p?.nodeId === "string" && nodeIds.has(p.nodeId) ? p.nodeId : null;
     const next: OpenPoint = { id, kind, issue: issue || question, question: question || issue, nodeId };
+    if (p?.resolution !== undefined) next.resolution = p.resolution;
     if (
       !p ||
       next.id !== p.id ||
@@ -210,7 +227,11 @@ export const CONTROL_INFO_SCHEMA = {
   properties: {
     controlType: {
       type: "string",
-      enum: ["preventive", "detective", "manual", "automated"],
+      enum: CONTROL_PURPOSES,
+    },
+    executionMethod: {
+      type: "string",
+      enum: EXECUTION_METHODS,
     },
     riskAddressed: {
       type: "string",
@@ -218,7 +239,7 @@ export const CONTROL_INFO_SCHEMA = {
     },
     frequency: { type: "string" },
   },
-  required: ["controlType", "riskAddressed"],
+  required: ["controlType", "executionMethod", "riskAddressed"],
   additionalProperties: false,
 } as const;
 
@@ -337,6 +358,7 @@ export function validateProcessGraph(value: unknown): {
   if (typeof g.title !== "string" || g.title.length === 0) {
     errors.push("missing title");
   }
+  if (g.summary !== undefined && typeof g.summary !== "string") errors.push("invalid summary");
   const actors = Array.isArray(g.actors) ? g.actors : [];
   const nodes = Array.isArray(g.nodes) ? g.nodes : [];
   const edges = Array.isArray(g.edges) ? g.edges : [];
@@ -362,6 +384,7 @@ export function validateProcessGraph(value: unknown): {
     }
   }
 
+  const controlIds = new Set<string>();
   const nodeIds = new Set<string>();
   for (const [index, node] of nodes.entries()) {
     if (!node || typeof node !== "object") {
@@ -379,6 +402,12 @@ export function validateProcessGraph(value: unknown): {
     if (typeof node.label !== "string" || !node.label.trim()) {
       errors.push(`node ${nodeName} has no label`);
     }
+    for (const key of ["description", "source", "sourceMatch"] as const) {
+      if (node[key] !== undefined && typeof node[key] !== "string") errors.push(`Invalid ${key} on ${nodeName}`);
+    }
+    if (node.sourceChanged !== undefined && typeof node.sourceChanged !== "boolean") {
+      errors.push(`Invalid source status on ${nodeName}`);
+    }
     if (!NODE_TYPES.includes(node.type)) {
       errors.push(`node ${nodeName} has invalid type ${String(node.type)}`);
       continue;
@@ -394,18 +423,20 @@ export function validateProcessGraph(value: unknown): {
       if (!node.control || typeof node.control !== "object") {
         errors.push(`control node ${nodeName} has no control details`);
       } else {
-        if (
-          !["preventive", "detective", "manual", "automated"].includes(
-            node.control.controlType,
-          )
-        ) {
-          errors.push(`control node ${nodeName} has an invalid control type`);
-        }
-        if (
-          typeof node.control.riskAddressed !== "string" ||
-          !node.control.riskAddressed.trim()
-        ) {
+        const c = node.control;
+        if (!CONTROL_PURPOSES.includes(c.controlType)) errors.push(`control node ${nodeName} has an invalid control type`);
+        if (!EXECUTION_METHODS.includes(c.executionMethod)) errors.push(`control node ${nodeName} has an invalid execution method`);
+        if (typeof c.riskAddressed !== "string" || (c.riskAddressed && !c.riskAddressed.trim())) {
           errors.push(`control node ${nodeName} has no risk addressed`);
+        }
+        if (c.frequency !== undefined && typeof c.frequency !== "string") errors.push(`Invalid frequency on ${nodeName}`);
+        if (c.controlId !== undefined) {
+          if (typeof c.controlId !== "string" || !c.controlId.trim()) errors.push(`Invalid control ID on ${nodeName}`);
+          else {
+            const id = c.controlId.trim().toUpperCase();
+            if (controlIds.has(id)) errors.push(`Duplicate control ID ${id}`);
+            controlIds.add(id);
+          }
         }
       }
     }
@@ -425,6 +456,7 @@ export function validateProcessGraph(value: unknown): {
     } else {
       edgeIds.add(edge.id);
     }
+    if (edge.label !== undefined && typeof edge.label !== "string") errors.push(`Invalid label on ${edgeName}`);
     if (!nodeIds.has(edge.source)) {
       errors.push(`edge ${edgeName} has unknown source ${String(edge.source)}`);
     }
@@ -433,5 +465,39 @@ export function validateProcessGraph(value: unknown): {
     }
   }
 
+  if (Array.isArray(g.openPoints)) {
+    for (const point of g.openPoints) {
+      const r = point?.resolution;
+      if (r !== undefined && (!r || typeof r.response !== "string" || !r.response.trim() ||
+          typeof r.date !== "string" || !Number.isFinite(Date.parse(r.date)))) {
+        errors.push("A resolved question needs a response and a valid date.");
+      }
+    }
+  }
   return { ok: errors.length === 0, errors };
+}
+
+/** A matching quotation still needs reassessment after substantive edits. */
+export function flagChangedSources(previous: ProcessGraph, next: ProcessGraph): ProcessGraph {
+  const prior = new Map(previous.nodes.map((n) => [n.id, n]));
+  const roles = new Map(previous.actors.map((a) => [a.id, a.name]));
+  const names = new Map(next.actors.map((a) => [a.id, a.name]));
+  const nodes = next.nodes.map((node) => {
+    const old = prior.get(node.id);
+    if (!node.source || node.sourceChanged || !old || old.source !== node.source) return node;
+    const changed = old.label !== node.label || old.type !== node.type ||
+      old.description !== node.description || old.actorId !== node.actorId ||
+      (node.actorId && roles.get(node.actorId) !== names.get(node.actorId)) ||
+      old.control?.controlType !== node.control?.controlType ||
+      old.control?.executionMethod !== node.control?.executionMethod ||
+      old.control?.riskAddressed !== node.control?.riskAddressed ||
+      old.control?.frequency !== node.control?.frequency;
+    return changed ? { ...node, sourceChanged: true } : node;
+  });
+  return { ...next, nodes };
+}
+
+export function sourceLabel(node: ProcessNode): string {
+  if (node.sourceChanged) return "Step changed · check quotation";
+  return node.sourceMatch ? `Text matched in ${node.sourceMatch}` : "Unverified quotation";
 }

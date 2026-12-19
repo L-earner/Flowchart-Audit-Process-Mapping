@@ -87,12 +87,12 @@ test("saving an invalid graph is rejected with the validation errors", async () 
   assert.match(res.body.error, /edge e3 has unknown target ghost/);
 });
 
-test("a new control with a blank risk is backfilled on save, not rejected", async () => {
+test("a new control with a blank risk can be saved as an incomplete draft", async () => {
   const g = tinyGraph();
-  g.nodes[1] = { ...g.nodes[1], type: "control", control: { controlType: "manual", riskAddressed: "" } };
+  g.nodes[1] = { ...g.nodes[1], type: "control", control: { controlType: "unknown", executionMethod: "manual", riskAddressed: "" } };
   const res = await call("POST", "/api/diagrams", { graph: g });
   assert.equal(res.status, 201);
-  assert.equal(res.body.diagram.graph.nodes[1].control.riskAddressed, "Not specified.");
+  assert.equal(res.body.diagram.graph.nodes[1].control.riskAddressed, "");
 });
 
 test("extract with no input is a 400", async () => {
@@ -168,4 +168,19 @@ test("DEMO_MODE blocks every write and AI route but still allows reads", async (
   assert.equal((await call("GET", "/api/health")).body.demoMode, true);
   assert.equal((await call("GET", `/api/diagrams/${id}`)).status, 200);
   assert.equal((await call("GET", "/api/diagrams")).status, 200);
+});
+
+test("saved review responses survive reload and malformed responses are rejected", async () => {
+  const graph = sampleGraph();
+  const point = graph.openPoints![0];
+  point.resolution = { date: "2026-04-01T12:30:00.000Z", response: "Confirmed by owner" };
+  const created = await call("POST", "/api/diagrams", { graph });
+  assert.equal(created.status, 201);
+  const path = "/api/diagrams/" + created.body.diagram.id;
+  const loaded = await call("GET", path);
+  assert.deepEqual(loaded.body.diagram.graph.openPoints[0], point);
+  point.resolution.response = " ";
+  assert.equal((await call("PUT", path, { graph })).status, 400);
+  await call("DELETE", path);
+  assert.equal((await call("GET", path)).status, 404);
 });

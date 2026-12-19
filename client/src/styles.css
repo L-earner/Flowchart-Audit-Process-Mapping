@@ -569,7 +569,7 @@ li.active .pf-step-status {
 /* -------------------------------------------------------------- capture */
 .pf-segmented {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 3fr 2fr;
   gap: 2px;
   padding: 3px;
   margin-bottom: 14px;
@@ -604,7 +604,8 @@ li.active .pf-step-status {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 22px 12px;
+  padding: 12px;
+  margin-top: 10px;
   margin-bottom: 12px;
   border: 1.5px dashed var(--rule-strong);
   border-radius: var(--r-lg);
@@ -859,6 +860,40 @@ li.active .pf-step-status {
 .pf-open-question strong {
   font-weight: 600;
   color: var(--ink-2);
+}
+.pf-issue-link {
+  background: none;
+  color: inherit;
+  border: none;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+}
+.pf-issue-link:hover {
+  text-decoration: underline;
+}
+.pf-disclosure {
+  font-size: 13px;
+  padding: 12px 0;
+}
+.pf-disclosure summary {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pf-disclosure[open] summary {
+  margin-bottom: 12px;
+}
+.pf-edit-tools {
+  border-top: 1px solid var(--rule);
+}
+.pf-response {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+.pf-response textarea {
+  margin-bottom: 6px;
 }
 .pf-open-resolve {
   margin-top: 6px;
@@ -1202,46 +1237,6 @@ li.active .pf-step-status {
   max-width: 56ch;
   font-size: 14px;
   line-height: 1.55;
-  color: var(--graphite);
-}
-.pf-ways {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 200px));
-  gap: 12px;
-  margin-top: 26px;
-}
-.pf-ways button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 16px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--r-lg);
-  background: var(--sheet);
-  text-align: left;
-}
-.pf-ways button:hover {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.pf-way-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  margin-bottom: 6px;
-  border-radius: 8px;
-  background: var(--accent-wash);
-  color: var(--accent);
-}
-.pf-ways strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-.pf-ways span:last-child {
-  font-size: 12.5px;
-  line-height: 1.45;
   color: var(--graphite);
 }
 .pf-sample-link {
@@ -1825,11 +1820,6 @@ li.active .pf-step-status {
       transform: translateY(24px);
       opacity: 0;
     }
-  }
-  .pf-ways {
-    grid-template-columns: 1fr;
-    width: 100%;
-    max-width: 360px;
   }
   .pf-empty {
     position: static;

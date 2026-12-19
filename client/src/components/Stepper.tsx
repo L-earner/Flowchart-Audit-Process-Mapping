@@ -1,6 +1,6 @@
 import Icon from "./Icon";
 
-export type StepId = "capture" | "map" | "review" | "export";
+export type StepId = "capture" | "review" | "export";
 
 export interface StepState {
   id: StepId;
@@ -14,7 +14,7 @@ export interface StepState {
 }
 
 /**
- * The app's workflow drawn as a small process flow: Capture → Map → Review →
+ * The app's workflow drawn as a small process flow: Input → Review & edit →
  * Export. Selecting a step shows its panel; completed steps get a tick.
  */
 export default function Stepper({

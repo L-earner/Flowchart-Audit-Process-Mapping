@@ -1,3 +1,4 @@
+import { flagChangedSources } from "./types";
 import {
   useCallback,
   useEffect,
@@ -89,7 +90,16 @@ export default function App() {
   const [healthInfo, setHealthInfo] = useState<Health | null>(null);
   /** Bumped when a different map appears or the view changes: re-frames the canvas. */
   const [fitKey, setFitKey] = useState(0);
+  const [mapKey, setMapKey] = useState(0);
   const reframe = useCallback(() => setFitKey((k) => k + 1), []);
+  function reviewNewMap() {
+    setMapKey((key) => key + 1);
+    setFocusRequest(null);
+    setSelectedId(null);
+    setSelectedEdgeId(null);
+    reframe();
+    setStep("review");
+  }
   const [focusRequest, setFocusRequest] = useState<{ nodeId: string; seq: number } | null>(null);
   const [addAfterRequest, setAddAfterRequest] = useState<{ type: NodeType; seq: number } | null>(null);
   /** Which workflow step's panel is showing. */
@@ -175,7 +185,8 @@ export default function App() {
     const current = graphRef.current;
     // Every edit path (canvas, inspector, AI update, live ops) funnels through
     // here, so this one call keeps control references stable everywhere.
-    const next = assignControlIds(proposed, current);
+    const reviewed = current && current !== proposed ? flagChangedSources(current, proposed) : proposed;
+    const next = assignControlIds(reviewed, current);
     if (current && current !== next) {
       setUndoStack((entries) => [
         ...entries.slice(-(MAX_UNDO_ENTRIES - 1)),
@@ -242,6 +253,7 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (busy || !(event.ctrlKey || event.metaKey)) return;
+      if (event.target instanceof HTMLElement && event.target.matches("input, textarea, [contenteditable]")) return;
       const key = event.key.toLowerCase();
       const isRedo =
         (key === "z" && event.shiftKey) || (key === "y" && !event.shiftKey);
@@ -271,21 +283,22 @@ export default function App() {
   }, []);
 
   async function handleExtract(opts: { text?: string; files?: File[] }) {
+    if (dirty && !window.confirm("Discard your unsaved changes and create a new map?")) return;
     setBusy(true);
     setError(null);
     try {
       const g = await api.extract({ ...opts, model });
+      if (graphRef.current !== graph) {
+        setError("The map changed during processing. Your edits were kept. Save them before creating a new map.");
+        return;
+      }
       setGraph(assignControlIds(g));
       setUndoStack([]);
       setRedoStack([]);
       setRefineNote(null);
       setDiagramId(null);
       setDirty(true);
-      setSelectedId(null);
-      setSelectedEdgeId(null);
-      reframe();
-      // Next thing to do with a fresh map: check it.
-      setStep("review");
+      reviewNewMap();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -300,7 +313,12 @@ export default function App() {
     try {
       const updated = await api.refine(graph, instruction, model);
       const summary = summarizeChange(graph, updated);
+      if (graphRef.current !== graph) {
+        setError("The map changed during the update. Your edits were kept. Please retry the update.");
+        return false;
+      }
       update(updated);
+      setStep("review");
       setRefineNote(`AI update: ${summary} — Undo (Ctrl/Cmd+Z) to revert.`);
       setSelectedId(null);
       setSelectedEdgeId(null);
@@ -481,10 +499,9 @@ export default function App() {
         const { id } = await api.createDiagram(graph, viewMode);
         setDiagramId(id);
       }
-      setUndoStack((entries) =>
-        entries.map((entry) => ({ ...entry, dirty: true })),
-      );
-      setDirty(false);
+      setUndoStack((entries) => entries.map((entry) => ({ ...entry, dirty: true })));
+      setRedoStack((entries) => entries.map((entry) => ({ ...entry, dirty: true })));
+      setDirty(graphRef.current !== graph || viewModeRef.current !== viewMode);
       refreshList();
     } catch (e) {
       setError((e as Error).message);
@@ -509,10 +526,7 @@ export default function App() {
       setViewMode(d.viewMode);
       setDiagramId(d.id);
       setDirty(false);
-      setSelectedId(null);
-      setSelectedEdgeId(null);
-      reframe();
-      setStep((current) => (current === "capture" ? "review" : current));
+      reviewNewMap();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -534,10 +548,7 @@ export default function App() {
       setRefineNote(null);
       setDiagramId(null);
       setDirty(true);
-      setSelectedId(null);
-      setSelectedEdgeId(null);
-      reframe();
-      setStep("review");
+      reviewNewMap();
     } catch (e) {
       setError((e as Error).message);
     }
@@ -554,10 +565,7 @@ export default function App() {
     setRefineNote(null);
     setDiagramId(null);
     setDirty(true);
-    setSelectedId(null);
-    setSelectedEdgeId(null);
-    reframe();
-    setStep("review");
+    reviewNewMap();
   }
 
   function handleNew() {
@@ -611,30 +619,22 @@ export default function App() {
     null;
   const quality = useMemo(() => (graph ? assessGraph(graph) : null), [graph]);
 
-  const keyName = provider === "openrouter" ? "OPENROUTER_API_KEY" : "GEMINI_API_KEY";
   const blockedReason = keyMissing
-    ? `The server has no ${keyName}, so the AI can't run yet. Add it as a secret and restart the server.`
+    ? "This AI provider is unavailable. Choose another configured model or contact your administrator."
     : undefined;
-  const openPointCount = graph?.openPoints?.length ?? 0;
+  const openPointCount = graph?.openPoints?.filter((p) => !p.resolution).length ?? 0;
   const reviewAttention = Boolean(graph && (openPointCount > 0 || (quality?.warnings.length ?? 0) > 0));
 
   const steps: StepState[] = [
     {
       id: "capture",
-      label: "Capture",
+      label: "Input",
       status: graph ? "Source mapped" : "Add material",
       done: Boolean(graph),
     },
     {
-      id: "map",
-      label: "Map",
-      status: graph ? `${graph.nodes.length} steps, ${graph.actors.length} lanes` : undefined,
-      done: Boolean(graph),
-      disabled: !graph,
-    },
-    {
       id: "review",
-      label: "Review",
+      label: "Review & edit",
       status: graph
         ? openPointCount > 0
           ? `${openPointCount} to confirm`
@@ -649,16 +649,21 @@ export default function App() {
     {
       id: "export",
       label: "Export",
-      status: graph ? (dirty ? "Not saved" : diagramId ? "Saved" : undefined) : undefined,
-      done: Boolean(graph && diagramId && !dirty),
+      done: false,
       disabled: !graph,
     },
   ];
   const activeStep: StepId = graph ? step : "capture";
+  function selectStep(id: StepId) {
+    if (id !== "review") {
+      setSelectedId(null);
+      setSelectedEdgeId(null);
+    }
+    setStep(id);
+  }
   const nextStep: Record<StepId, { id: StepId; label: string } | null> = {
-    capture: graph ? { id: "map", label: "Next: arrange the map" } : null,
-    map: { id: "review", label: "Next: review the map" },
-    review: { id: "export", label: "Next: save and export" },
+    capture: graph ? { id: "review", label: "Return to review" } : null,
+    review: { id: "export", label: "Export working papers" },
     export: null,
   };
   const next = graph ? nextStep[activeStep] : null;
@@ -702,7 +707,7 @@ export default function App() {
           )}
         </div>
 
-        <Stepper steps={steps} active={activeStep} onSelect={setStep} />
+        <Stepper steps={steps} active={activeStep} onSelect={selectStep} />
 
         <div className="pf-topbar-right">
           {graph && (
@@ -774,15 +779,15 @@ export default function App() {
 
       <div className="pf-workspace">
         <aside className="pf-panel" aria-label={`${steps.find((s) => s.id === activeStep)!.label} panel`}>
-          <div className="pf-panel-scroll">
+          <div className="pf-panel-scroll" key={activeStep}>
             {activeStep === "capture" && (
               <>
                 <div className="pf-panel-intro">
-                  <h2>{graph ? "Add or replace material" : "Capture the walkthrough"}</h2>
+                  <h2>{graph ? "Add or replace material" : "Walkthrough material"}</h2>
                   <p>
                     {graph
-                      ? "Correct the current map with AI, or build a fresh map from new material."
-                      : "Choose how you'll give the assistant the process. It drafts a map you can then edit."}
+                      ? "Update this map with new information or start a separate map."
+                      : "Paste notes, attach documents or capture a live walkthrough."}
                   </p>
                 </div>
                 {demoMode ? (
@@ -847,71 +852,66 @@ export default function App() {
               </>
             )}
 
-            {activeStep === "map" && graph && (
-              <>
-                <div className="pf-panel-intro">
-                  <h2>Arrange the map</h2>
-                  <p>Rename and reorder lanes here. Edit steps directly on the canvas: select one to change it.</p>
-                </div>
-                <ActorPanel
-                  graph={graph}
-                  onRename={(actorId, name) => update(edit.updateActor(graph, actorId, { name }))}
-                  onMove={(actorId, dir) => update(edit.clearPositions(edit.moveActor(graph, actorId, dir)))}
-                  onDelete={(actorId) => update(edit.clearPositions(edit.deleteActor(graph, actorId)))}
-                  onAdd={() => {
-                    const { graph: g } = edit.addActor(graph);
-                    update(edit.clearPositions(g));
-                  }}
-                />
-                <section className="pf-section">
-                  <h3>Add a step</h3>
-                  <p className="pf-hint">Adds to {selectedNode ? "the selected step's lane" : "the first lane"}. Connect it by dragging from one step's edge to another.</p>
-                  <div className="pf-chip-row">
-                    {(["process", "decision", "control", "system"] as const).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        className="pf-chip"
-                        onClick={() => {
-                          const { graph: g, nodeId } = edit.addNode(
-                            graph,
-                            t,
-                            selectedNode?.actorId ?? graph.actors[0]?.id ?? null,
-                          );
-                          update(g);
-                          setSelectedId(nodeId);
-                          setSelectedEdgeId(null);
-                        }}
-                      >
-                        <span className={`pf-kind-dot ${t}`} aria-hidden="true" />
-                        {t === "process" ? "Step" : t === "system" ? "Automated step" : t[0].toUpperCase() + t.slice(1)}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-                <section className="pf-section">
-                  <h3>On the canvas</h3>
-                  <ul className="pf-tips">
-                    <li>Double-click a label to rename a step.</li>
-                    <li>In swimlanes, drag a step into another lane to change who does it.</li>
-                    <li>Select a step or connection and press Delete to remove it.</li>
-                  </ul>
-                </section>
-              </>
-            )}
-
             {activeStep === "review" && graph && quality && (
               <>
                 <div className="pf-panel-intro">
-                  <h2>Review the map</h2>
-                  <p>Check the structure, then confirm the open points with the process owner.</p>
+                  <h2>Review &amp; edit</h2>
+                  <p>Select any step or connection to edit it. Check the map against the walkthrough.</p>
                 </div>
+                <details className="pf-disclosure pf-edit-tools">
+                  <summary>Edit lanes and add steps</summary>
+                  <ActorPanel
+                    graph={graph}
+                    onRename={(actorId, name) => update(edit.updateActor(graph, actorId, { name }))}
+                    onMove={(actorId, dir) => update(edit.clearPositions(edit.moveActor(graph, actorId, dir)))}
+                    onDelete={(actorId) => update(edit.clearPositions(edit.deleteActor(graph, actorId)))}
+                    onAdd={() => {
+                      const { graph: g } = edit.addActor(graph);
+                      update(edit.clearPositions(g));
+                    }}
+                  />
+                  <section className="pf-section">
+                    <h3>Add a step</h3>
+                    <p className="pf-hint">Adds to {selectedNode ? "the selected step's lane" : "the first lane"}. Connect it by dragging from one step's edge to another.</p>
+                    <div className="pf-chip-row">
+                      {(["process", "decision", "control", "system", "start", "end"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="pf-chip"
+                          disabled={!graph.actors.length && t !== "start" && t !== "end"}
+                          onClick={() => {
+                            const { graph: g, nodeId } = edit.addNode(
+                              graph,
+                              t,
+                              selectedNode?.actorId ?? graph.actors[0]?.id ?? null,
+                            );
+                            update(g);
+                            showStep(nodeId);
+                          }}
+                        >
+                          <span className={`pf-kind-dot ${t}`} aria-hidden="true" />
+                          {t === "process" ? "Step" : t === "system" ? "Automated step" : t[0].toUpperCase() + t.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                  <section className="pf-section">
+                    <h3>On the canvas</h3>
+                    <ul className="pf-tips">
+                      <li>Double-click a label to rename a step.</li>
+                      <li>In swimlanes, drag a step into another lane to change who does it.</li>
+                      <li>Select a step or connection and press Delete to remove it.</li>
+                    </ul>
+                  </section>
+                </details>
                 <ReviewPanel
+                  key={mapKey}
                   graph={graph}
                   quality={quality}
                   selectedNodeId={selectedId}
                   onShowStep={showStep}
-                  onResolve={(pointId) => update(edit.resolveOpenPoint(graph, pointId))}
+                  onResolve={(pointId, response) => update(edit.resolveOpenPoint(graph, pointId, response))}
                 />
               </>
             )}
@@ -919,26 +919,21 @@ export default function App() {
             {activeStep === "export" && graph && (
               <>
                 <div className="pf-panel-intro">
-                  <h2>Save and export</h2>
-                  <p>Download the map as working-paper documents.</p>
+                  <h2>Export working papers</h2>
+                  <p>Downloads include your latest edits.</p>
                 </div>
                 <ExportPanel
                   graph={graph}
-                  demoMode={demoMode}
-                  dirty={dirty}
-                  saved={Boolean(diagramId)}
-                  busy={busy}
-                  onSave={() => void handleSave()}
                   onError={setError}
                   onExportPng={() => exportPng(graph, viewMode)}
-                  onExportJson={() => exportJson(graph)}
+                  onExportJson={() => exportJson(graph, viewMode)}
                 />
               </>
             )}
           </div>
           {next && (
             <footer className="pf-panel-footer">
-              <button type="button" className="pf-secondary pf-block" onClick={() => setStep(next.id)}>
+              <button type="button" className="pf-secondary pf-block" onClick={() => selectStep(next.id)}>
                 {next.label}
               </button>
             </footer>
@@ -1002,15 +997,6 @@ export default function App() {
             <EmptyState
               demoMode={demoMode}
               keyMissing={keyMissing}
-              onStart={(tab) => {
-                setInputTab(tab);
-                setStep("capture");
-                window.setTimeout(() => {
-                  document.querySelector<HTMLElement>(
-                    tab === "paste" ? "#pf-notes" : tab === "upload" ? ".pf-dropzone" : ".pf-tabpane .pf-block",
-                  )?.focus();
-                }, 50);
-              }}
               onOpenSample={handleOpenSample}
             />
           )}

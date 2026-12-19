@@ -7,6 +7,7 @@
 
 import {
   CONTROL_INFO_SCHEMA,
+  DEFAULT_CONTROL,
   NODE_TYPES,
   normalizeProcessGraph,
   validateProcessGraph,
@@ -132,11 +133,6 @@ export interface ApplyOpsResult {
   rejected: RejectedOp[];
 }
 
-const DEFAULT_CONTROL: ControlInfo = {
-  controlType: "manual",
-  riskAddressed: "Not specified.",
-};
-
 /**
  * Apply ops sequentially with per-op skip: an op whose references are invalid
  * is rejected (with a reason fed back to the model next turn) without
@@ -257,7 +253,7 @@ export function applyOps(graph: ProcessGraph, ops: GraphOp[]): ApplyOpsResult {
         } else if (typeof op.actorId === "string" && actor(op.actorId)) {
           actorId = op.actorId;
         } else if (g.actors[0]) {
-          actorId = g.actors[0].id;
+          return `node "${op.id}" needs a valid actor`;
         } else {
           return `node "${op.id}" needs an actor but none exist; add_actor first`;
         }
@@ -509,7 +505,7 @@ export function renderCompactGraph(graph: ProcessGraph): string {
     if (n.type === "control" && n.control?.controlId) meta.push(n.control.controlId);
     if (n.actorId) meta.push(`@${n.actorId}`);
     if (n.type === "control" && n.control) {
-      meta.push(n.control.controlType);
+      meta.push(n.control.controlType, n.control.executionMethod);
       if (n.control.frequency) meta.push(n.control.frequency);
     }
     let line = `  ${n.id} [${meta.join(" ")}] ${n.label}`;
