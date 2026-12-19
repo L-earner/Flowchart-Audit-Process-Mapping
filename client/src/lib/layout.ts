@@ -56,6 +56,8 @@ const FLOW_NODE_GAP = 30;
 const EDGE_COLOR = "#8E98A6";
 const LANE_NODE_GAP = 36;
 const LANE_VERTICAL_PADDING = 22;
+// Manual alignment can use the spare space around auto-placed cards.
+const MANUAL_LANE_PADDING = 6;
 
 function rfNodeType(t: ProcessNode["type"]): string {
   if (t === "decision") return "decision";
@@ -214,6 +216,21 @@ function routeEdge(
   const { side, offset } = routeLoop(flip(src), flip(tgt), obstacles.map(flip));
   const mapped = axis === "LR" ? (side === "r" ? "b" : "t") : side;
   return { sourceHandle: mapped, targetHandle: mapped, offset };
+}
+
+/** Preview the same handle choices used on drop without running Dagre per frame. */
+export function previewDragEdges(nodes: RFNode[], edges: RFEdge[], mode: ViewMode): RFEdge[] {
+  const moving = new Set(nodes.filter((node) => node.dragging).map((node) => node.id));
+  if (!moving.size) return edges;
+  const boxes = boxesFromNodes(nodes);
+  return edges.map((edge) => {
+    if (!moving.has(edge.source) && !moving.has(edge.target)) return edge;
+    const { offset, ...handles } = routeEdge(
+      boxes.get(edge.source), boxes.get(edge.target), boxes,
+      edge.source, edge.target, mode === "swimlane" ? "LR" : "TB",
+    );
+    return { ...edge, ...handles, pathOptions: { borderRadius: 12, offset } };
+  });
 }
 
 function buildEdges(
@@ -394,6 +411,7 @@ function layoutSwimlane(graph: ProcessGraph): LayoutResult {
     const laneTop = laneTops[li];
     const laneHeight = laneHeights[li];
     const x = pos.x - width / 2 + LANE_LABEL_OFFSET;
+    const padding = n.position ? MANUAL_LANE_PADDING : LANE_VERTICAL_PADDING;
     const preferredY =
       n.position?.y ?? laneTop + (laneHeight - height) / 2;
     return {
@@ -402,8 +420,8 @@ function layoutSwimlane(graph: ProcessGraph): LayoutResult {
       position: {
         x: n.position?.x ?? x,
         y: Math.min(
-          Math.max(preferredY, laneTop + LANE_VERTICAL_PADDING),
-          laneTop + laneHeight - height - LANE_VERTICAL_PADDING,
+          Math.max(preferredY, laneTop + padding),
+          laneTop + laneHeight - height - padding,
         ),
       },
       data: {

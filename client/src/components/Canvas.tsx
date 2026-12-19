@@ -23,12 +23,14 @@ import type { NodeType, ProcessGraph, ViewMode } from "../types";
 import {
   layout,
   layoutBounds,
+  previewDragEdges,
   flowAnchor,
   LANE_LABEL_OFFSET,
   type Lane,
   type LayoutResult,
   type RFNode,
 } from "../lib/layout";
+import { snapPosition } from "../lib/alignment";
 import { readableViewport } from "../lib/viewport";
 import Icon from "./Icon";
 import { nodeTypes } from "./nodes";
@@ -88,6 +90,7 @@ export default function Canvas({
   const laid = useMemo(() => layout(graph, viewMode), [graph, viewMode]);
   const [nodes, setNodes] = useNodesState<RFNode>(laid.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(laid.edges);
+  const previewEdges = useMemo(() => previewDragEdges(nodes, edges, viewMode), [nodes, edges, viewMode]);
   const selectedNode = graph.nodes.find((node) => node.id === selectedNodeId);
   const selectedRfNode = nodes.find((node) => node.id === selectedNodeId);
 
@@ -107,6 +110,27 @@ export default function Canvas({
   }, [selectedNodeId, setNodes]);
 
   const handleNodesChange = (changes: NodeChange<RFNode>[]) => {
+    const moves = changes.filter((change) => change.type === "position");
+    const move = moves[0];
+    const flow = flowRef.current;
+    // Include the final pointer position on release. Leave keyboard nudges
+    // and group moves alone so their relative positions are preserved.
+    if (flow && moves.length === 1 && move.position && move.dragging !== undefined) {
+      const position = move.position;
+      const snapped = snapPosition(move.id, position, graph.edges, (id) => {
+        const node = flow.getInternalNode(id);
+        const handles = node?.internals.handleBounds?.source;
+        const top = handles?.find((handle) => handle.id === "t");
+        const left = handles?.find((handle) => handle.id === "l");
+        if (!node || !top || !left) return undefined;
+        const origin = id === move.id ? position : node.position;
+        return {
+          x: origin.x + top.x + top.width / 2,
+          y: origin.y + left.y + left.height / 2,
+        };
+      }, flow.getZoom());
+      changes = changes.map((change) => change === move ? { ...move, position: snapped } : change);
+    }
     const nextNodes = applyNodeChanges(changes, nodes);
     setNodes(nextNodes);
     const dragEnd = changes.some(
@@ -231,7 +255,7 @@ export default function Canvas({
     <div className="pf-canvas" onDoubleClick={handleCanvasDoubleClick}>
       <ReactFlow
         nodes={nodes}
-        edges={edges}
+        edges={previewEdges}
         nodeTypes={nodeTypes}
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
