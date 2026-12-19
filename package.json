@@ -6,6 +6,10 @@
   "engines": {
     "node": ">=22"
   },
+  "overrides": {
+    "shell-quote": "1.12.0",
+    "proxy-addr": "2.0.8"
+  },
   "scripts": {
     "dev": "concurrently -k -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "tsx watch server/index.ts",
@@ -32,6 +36,7 @@
     "html-to-image": "^1.11.13",
     "mammoth": "^1.9.0",
     "multer": "^2.1.1",
+    "postgres": "^4.3.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "write-excel-file": "^4.1.1"

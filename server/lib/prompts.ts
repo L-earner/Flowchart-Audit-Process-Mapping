@@ -53,6 +53,8 @@ EDGES:
 const LIVE_OPS_RULES = `Op rules:
 - Emit ONLY the delta. Never re-emit elements that are unchanged.
 - Reference existing element ids EXACTLY as shown in the session. Mint new ids as stable lowercase slugs (e.g. "approve_invoice").
+- Every add_actor, add_node and add_edge must include its own unique "id". Add actors before their nodes and nodes before edges that reference them. Use the exact node ids for source and target.
+- Keep narrated steps in one connected flow. Connect each continuation to the preceding step even when they arrive in different transcript chunks. Do not invent steps to fill gaps.
 - Prefer update_node over delete_node + add_node when a step changes — it keeps the canvas stable.
 - New nodes need connecting edges: when you add a step, also add the edge(s) that place it in the flow (and delete/update edges it replaces).
 

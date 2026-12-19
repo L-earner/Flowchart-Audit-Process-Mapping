@@ -153,3 +153,15 @@ test("empty or truncated responses explain what happened", async () => {
   reply = { status: 200, body: { promptFeedback: { blockReason: "SAFETY" } } };
   await assert.rejects(generateOpsGemini("gemini-3.8-flash", "S", [{ role: "user", text: "x" }]), /blocked the request \(SAFETY\)/);
 });
+
+test("extraction retries a busy Gemini model once and explains persistent overload", async () => {
+  reply = { status: 503, body: { error: { code: 503, message: "High demand", status: "UNAVAILABLE" } } };
+  await assert.rejects(generateGraphGemini("gemini-3.5-flash-lite", "S", [{ kind: "text", text: "x" }]), /temporarily busy/);
+  assert.equal(requests.length, 2);
+});
+
+test("live operations retry temporary Gemini overload once", async () => {
+  reply = { status: 503, body: { error: { code: 503, message: "Busy", status: "UNAVAILABLE" } } };
+  await assert.rejects(generateOpsGemini("gemini-3.5-flash-lite", "S", [{ role: "user", text: "x" }]), /temporarily busy/);
+  assert.equal(requests.length, 2);
+});

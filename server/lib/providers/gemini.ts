@@ -96,6 +96,7 @@ function friendlyError(err: unknown): Error {
   if (e?.status === 404) {
     return new Error(`Gemini doesn't recognise that model (404). It may have been renamed or retired — update shared/models.ts. ${message}`);
   }
+  if (e?.status === 503) return new Error("Gemini is temporarily busy. Keep this tab open and try again in a minute.");
   if (e?.status === 429) return new Error("Gemini rate limit or quota reached (429). Wait a moment and retry, or check your quota in Google AI Studio.");
   return err instanceof Error ? err : new Error(message);
 }
@@ -115,6 +116,7 @@ export async function generateGraphGemini(
       contents: [{ role: "user", parts: buildGeminiParts(inputs) }],
       config: {
         systemInstruction: system,
+        httpOptions: { retryOptions: { attempts: 2, httpStatusCodes: [503], initialDelay: 2 } },
         maxOutputTokens: EXTRACT_MAX_OUTPUT_TOKENS,
         responseMimeType: "application/json",
         responseJsonSchema: PROCESS_GRAPH_SCHEMA,
@@ -138,6 +140,7 @@ export async function generateOpsGemini(
       contents: toGeminiContents(turns),
       config: {
         systemInstruction: system,
+        httpOptions: { retryOptions: { attempts: 2, httpStatusCodes: [503], initialDelay: 2 } },
         maxOutputTokens: OPS_MAX_OUTPUT_TOKENS,
         responseMimeType: "application/json",
         responseJsonSchema: LIVE_OPS_SCHEMA,

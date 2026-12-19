@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createSession, historyTokens } from "../server/lib/liveSession.ts";
 import { processChunk } from "../server/lib/liveOps.ts";
-import { validateProcessGraph, type ProcessGraph } from "../shared/processGraph.ts";
+import { isConnected, validateProcessGraph, type ProcessGraph } from "../shared/processGraph.ts";
 import { DEFAULT_MODEL_ID, providerFor } from "../shared/models.ts";
 import { geminiApiKey } from "../server/lib/providers/gemini.ts";
 
@@ -72,10 +72,7 @@ async function main() {
   check("has >= 2 actors", client.actors.length >= 2);
   check("has >= 4 nodes", client.nodes.length >= 4);
   check("has >= 1 decision node", client.nodes.some((n) => n.type === "decision"));
-  const connected = client.nodes.every(
-    (n) => client.edges.some((e) => e.source === n.id || e.target === n.id) || client.nodes.length <= 1,
-  );
-  check("every node has at least one edge", connected);
+  check("all steps belong to one connected flow", isConnected(client));
   console.log(
     `\n  Built: "${client.title}" — actors: ${client.actors.map((a) => a.name).join(", ")}; ` +
       `${client.nodes.length} nodes, ${client.edges.length} edges, ` +

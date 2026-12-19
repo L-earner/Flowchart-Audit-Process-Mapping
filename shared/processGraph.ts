@@ -501,3 +501,19 @@ export function sourceLabel(node: ProcessNode): string {
   if (node.sourceChanged) return "Step changed · check quotation";
   return node.sourceMatch ? `Text matched in ${node.sourceMatch}` : "Unverified quotation";
 }
+
+/** A walkthrough should form one component, including branches that merge. */
+export function isConnected(graph: ProcessGraph): boolean {
+  if (!graph.nodes.length) return false;
+  const neighbors = new Map(graph.nodes.map(({ id }) => [id, new Set<string>()]));
+  for (const { source, target } of graph.edges) {
+    if (!neighbors.has(source) || !neighbors.has(target)) return false;
+    neighbors.get(source)!.add(target);
+    neighbors.get(target)!.add(source);
+  }
+  const visited = new Set([graph.nodes[0].id]);
+  for (const id of visited) {
+    for (const next of neighbors.get(id)!) visited.add(next);
+  }
+  return visited.size === graph.nodes.length;
+}

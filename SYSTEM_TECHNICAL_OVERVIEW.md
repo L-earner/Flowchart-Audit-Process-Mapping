@@ -39,6 +39,23 @@ Saved diagrams are stored in a SQLite `diagrams` table. Each record contains an
 ID, title, complete graph as JSON, selected view mode, and creation/update
 timestamps. SQLite Write-Ahead Logging is enabled.
 
+### Recovery after an interrupted extraction
+
+The browser sends one extraction request with a random ticket. It can retrieve
+the result by posting the same ticket to `/api/extract/result`. Treat tickets as
+secrets. The `mapping_jobs` table holds up to 64 pending or completed requests.
+Pending tickets expire after five minutes. Completed graphs and errors remain
+available for 30 seconds after completion. The server deletes expired rows at
+startup, on new reservations, and every 30 seconds while running. Database
+backups may retain these records longer.
+
+The default store uses the same SQLite file as saved diagrams. For workers
+with separate disks, set `MAPPING_DATABASE_URL` to the same PostgreSQL connection
+string on every worker. The database user needs permission to create the table
+and read, insert, update and delete rows. Saved diagrams still use SQLite.
+A worker restart can recover a stored result. If a worker stops before saving
+the model response, the ticket will expire and the user must submit again.
+
 ## 3. Languages and System Requirements
 
 Languages and formats used are TypeScript, JavaScript/JSX, HTML, CSS, SQL,
@@ -78,6 +95,7 @@ Configuration:
 |---|---|---|
 | `PORT` | No | Server port; default `3001` |
 | `DB_PATH` | No | SQLite file location; default `./diagrams.db` |
+| `MAPPING_DATABASE_URL` | No | Shared PostgreSQL connection for extraction tickets and results |
 | `LLM_MODEL` | No | Default model when a request does not select one |
 | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | Current provider only | Credential for Google Gemini models |
 | `OPENROUTER_API_KEY` | Current provider only | Credential for OpenRouter models |

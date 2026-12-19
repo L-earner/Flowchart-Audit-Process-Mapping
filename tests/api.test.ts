@@ -9,6 +9,7 @@ import { sampleGraph, tinyGraph } from "./helpers.ts";
 
 // db.ts opens the database at import time, so configure it before importing.
 process.env.DB_PATH = ":memory:";
+delete process.env.MAPPING_DATABASE_URL;
 delete process.env.DEMO_MODE;
 delete process.env.GEMINI_API_KEY;
 delete process.env.GOOGLE_API_KEY;

@@ -91,7 +91,6 @@ export async function processChunk(
     notices.push(
       `[Some of your previous ops were not applied: ${session.pendingRejected.join("; ")}. The graph state shown in this session is authoritative.]`,
     );
-    session.pendingRejected = [];
   }
 
   // 3. Append the user turn and compact if the history has outgrown budget.
@@ -125,13 +124,15 @@ export async function processChunk(
     ...parsed.dropped.map((d) => `malformed op — ${d.reason}`),
   ];
   session.pendingRejected = rejectedDescriptions;
+  // A model note can describe changes that failed validation.
+  const note = rejectedDescriptions.length ? undefined : parsed.note;
 
   // 6. Record the assistant turn as the ops that actually applied, so the
   // history never claims a change that didn't happen.
   const responseOps: GraphOp[] = undoRequested ? [{ op: "undo_last" }] : applied;
   session.history.push({
     role: "assistant",
-    text: JSON.stringify({ ops: responseOps, ...(parsed.note ? { note: parsed.note } : {}) }),
+    text: JSON.stringify({ ops: responseOps, ...(note ? { note } : {}) }),
   });
 
   session.version += 1;
@@ -139,7 +140,7 @@ export async function processChunk(
 
   return {
     ops: responseOps,
-    note: parsed.note,
+    note,
     rejected: rejectedDescriptions,
     version: session.version,
     graph: session.graph,

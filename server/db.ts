@@ -1,3 +1,5 @@
+import { createPostgresMappingStore } from "./lib/postgresMappingStore.ts";
+import { createMappingStore } from "./lib/mappingStore.ts";
 import Database from "better-sqlite3";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -18,6 +20,20 @@ db.exec(`
     updated_at  TEXT NOT NULL
   );
 `);
+
+export const mappingStore = process.env.MAPPING_DATABASE_URL
+  ? createPostgresMappingStore(process.env.MAPPING_DATABASE_URL)
+  : createMappingStore(db);
+
+async function purgeExpiredMappings() {
+  try {
+    await mappingStore.purgeExpired();
+  } catch {
+    console.error("Could not expire mapping results");
+  }
+}
+void purgeExpiredMappings();
+setInterval(purgeExpiredMappings, 30_000).unref();
 
 export interface DiagramRow {
   id: string;

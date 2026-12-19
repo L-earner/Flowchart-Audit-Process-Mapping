@@ -35,8 +35,8 @@ Replit run button uses `npm run build && npm start` (single port 3001 → extern
 Extraction runs through a **selectable model** (picker in the UI sidebar). You need a key
 for whichever provider the chosen model belongs to:
 
-- `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) — for Google Gemini models (`gemini-3.8-flash` default, `gemini-4-argon`,
-  `gemini-3.5-flash-lite`). Keys come from Google AI Studio (aistudio.google.com/apikey).
+- `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) — for Google Gemini models (`gemini-3.5-flash-lite` default, `gemini-4-argon`,
+  `gemini-3.8-flash`). Keys come from Google AI Studio (aistudio.google.com/apikey).
 - `OPENROUTER_API_KEY` — for models via OpenRouter (OpenAI GPT / gpt-oss, DeepSeek, Llama, Qwen, Mistral).
 
 Set as Replit secrets or in `.env` (see `.env.example`). `/api/health` reports

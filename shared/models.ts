@@ -18,9 +18,9 @@ export const MODELS: ModelInfo[] = [
   // --- Google Gemini (JSON Schema-constrained output; text, PDF, images) ---
   // Ids from ai.google.dev/gemini-api/docs/models (Nov 2026). Google retires
   // ids regularly — if one 404s, update it here.
-  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", provider: "gemini", vision: true, note: "Recommended default; text, PDF, images." },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", provider: "gemini", vision: true, note: "Text, PDF, images." },
   { id: "gemini-4-argon", label: "Gemini 4 Argon", provider: "gemini", vision: true, note: "Flagship reasoning model; best for long or messy material." },
-  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", provider: "gemini", vision: true, note: "Fastest and cheapest; good for live mode." },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", provider: "gemini", vision: true, note: "Recommended default; fastest and cheapest, good for live mode." },
 
   // --- OpenRouter models (schema-constrained output) ---
   { id: "openai/gpt-5.3-codex", label: "OpenAI GPT-5.3-Codex", provider: "openrouter", vision: false, note: "Advanced reasoning and coding model; text input." },
@@ -32,7 +32,7 @@ export const MODELS: ModelInfo[] = [
   { id: "qwen/qwen2.5-vl-72b-instruct", label: "Qwen2.5-VL 72B", provider: "openrouter", vision: true, note: "Open-weight with vision (images)." },
 ];
 
-export const DEFAULT_MODEL_ID = "gemini-3.8-flash";
+export const DEFAULT_MODEL_ID = "gemini-3.5-flash-lite";
 
 export function modelInfo(id: string): ModelInfo | undefined {
   return MODELS.find((m) => m.id === id);

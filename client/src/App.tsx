@@ -203,9 +203,9 @@ export default function App() {
   }, []);
 
   const handleUndo = useCallback(() => {
-    if (busy) return;
+    if (busy) return false;
     const previous = undoStack.at(-1);
-    if (!previous) return;
+    if (!previous) return false;
     const current = graphRef.current;
     if (current) {
       setRedoStack((entries) => [
@@ -223,6 +223,7 @@ export default function App() {
     setSelectedId(null);
     setSelectedEdgeId(null);
     setUndoStack((entries) => entries.slice(0, -1));
+    return true;
   }, [busy, undoStack]);
   const handleUndoRef = useRef(handleUndo);
   handleUndoRef.current = handleUndo;
@@ -284,6 +285,8 @@ export default function App() {
 
   async function handleExtract(opts: { text?: string; files?: File[] }) {
     if (dirty && !window.confirm("Discard your unsaved changes and create a new map?")) return;
+    stopLiveForExtraction();
+    endLiveSession();
     setBusy(true);
     setError(null);
     try {
@@ -345,7 +348,7 @@ export default function App() {
   const sendPendingRef = useRef<() => Promise<void>>(async () => {});
   const sendPending = useCallback(async () => {
     if (inFlightRef.current) return;
-    const sessionId = liveSessionRef.current;
+    let sessionId = liveSessionRef.current;
     if (!sessionId) return;
     const chunk = pendingChunks.current.join(" ").trim();
     if (!chunk) {
@@ -360,29 +363,44 @@ export default function App() {
       try {
         result = await api.liveChunk(sessionId, chunk, graphRef.current, modelRef.current);
       } catch (e) {
+        if (liveSessionRef.current !== sessionId) return;
         if (!(e instanceof api.SessionExpiredError)) throw e;
         // Server forgot us (restart / TTL). The client graph is authoritative,
         // so we can transparently re-seed a fresh session and retry once.
         const fresh = await api.liveStart(graphRef.current);
-        liveSessionRef.current = fresh.sessionId;
+        if (liveSessionRef.current !== sessionId) {
+          void api.liveEnd(fresh.sessionId);
+          return;
+        }
+        sessionId = fresh.sessionId;
+        liveSessionRef.current = sessionId;
         result = await api.liveChunk(fresh.sessionId, chunk, graphRef.current, modelRef.current);
       }
+      // A full transcript submission supersedes any final live chunk.
+      if (liveSessionRef.current !== sessionId) return;
       liveFailuresRef.current = 0;
-      if (result.ops.some((op) => op.op === "undo_last")) {
-        handleUndoRef.current();
-        setLiveStatus("Undid the last change");
-      } else if (result.ops.length > 0) {
-        // Apply ops to the *current* graph (not the server snapshot) so manual
-        // edits made while the request was in flight survive; ops that now
-        // target a deleted element are skipped harmlessly.
-        const base = graphRef.current;
-        const next = base ? applyOps(base, result.ops).graph : result.graph;
-        update(next);
-        setLiveStatus(result.note ?? summarizeOps(result.ops));
+      const undo = result.ops.some((op) => op.op === "undo_last");
+      // Reapply to the latest canvas so concurrent manual edits survive.
+      const base = graphRef.current;
+      const local = base && !undo ? applyOps(base, result.ops) : null;
+      const applied = local?.applied ?? result.ops;
+      const skipped = result.rejected.length + (local?.rejected.length ?? 0);
+      if (undo) {
+        if (!handleUndoRef.current()) {
+          setLiveStatus("Undo unavailable. No changes were made.");
+          return;
+        }
+      } else if (applied.length) {
+        update(local?.graph ?? result.graph);
+      }
+      if (skipped) {
+        setLiveStatus(`${applied.length} applied, ${skipped} skipped. Review the map or repeat the missing steps.`);
       } else {
-        setLiveStatus(result.note ?? "Listening…");
+        setLiveStatus(undo ? "Undid the last change" :
+          result.note ?? (applied.length ? summarizeOps(applied) : "Listening…"));
       }
     } catch (e) {
+      if (liveSessionRef.current !== sessionId) return;
       liveFailuresRef.current += 1;
       // Put the words back so they aren't lost — but give up after two
       // consecutive failures rather than retrying forever.
@@ -458,6 +476,10 @@ export default function App() {
   function submitLiveTranscript() {
     const transcript = liveTranscript.trim();
     if (!transcript || busy) return;
+    void handleExtract({ text: transcript });
+  }
+
+  function stopLiveForExtraction() {
     transcriberRef.current?.stop();
     setLiveActive(false);
     liveActiveRef.current = false;
@@ -468,8 +490,6 @@ export default function App() {
       refineTimer.current = null;
     }
     pendingChunks.current = [];
-    endLiveSession();
-    void handleExtract({ text: transcript });
   }
 
   useEffect(() => {

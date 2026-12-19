@@ -1,3 +1,5 @@
+import { mappingStore } from "../db.ts";
+import type { MappingResult } from "../lib/mappingStore.ts";
 import { Router } from "express";
 import multer from "multer";
 import { extractGraph, refineGraph } from "../lib/llm.ts";
@@ -16,6 +18,22 @@ const upload = multer({
 });
 
 export const extractRouter = Router();
+
+// A browser can recover an interrupted submission without repeating the AI call.
+// The random capability stays in request bodies, never URLs or access logs.
+extractRouter.post("/result", demoModeGuard, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const ticket = req.body?.ticket;
+  let result;
+  try {
+    result = typeof ticket === "string" ? await mappingStore.read(ticket) : undefined;
+  } catch {
+    return res.status(503).json({ error: "Mapping results are temporarily unavailable." });
+  }
+  if (!result) return res.status(410).json({ error: "The mapping result is unavailable. Please submit again." });
+  if (result === "pending") return res.status(202).json({ pending: true });
+  return res.status("error" in result ? 500 : 200).json(result);
+});
 
 /**
  * POST /api/extract
@@ -46,8 +64,45 @@ extractRouter.post("/", demoModeGuard, upload.array("files"), async (req, res) =
     }
 
     const model = typeof req.body?.model === "string" ? req.body.model : undefined;
-    const graph = await extractGraph(inputs, model);
-    res.json({ graph });
+    const ticket = req.body?.ticket;
+    if (!ticket) return res.json({ graph: await extractGraph(inputs, model) });
+    if (typeof ticket !== "string" || !/^[a-f0-9-]{36}$/.test(ticket)) {
+      return res.status(400).json({ error: "Invalid mapping request." });
+    }
+    res.set("Cache-Control", "no-store");
+    let owner;
+    try {
+      owner = await mappingStore.reserve(ticket);
+    } catch {
+      return res.status(503).json({ error: "Mapping storage is temporarily unavailable." });
+    }
+    if (owner === "duplicate") return res.status(202).json({ pending: true });
+    if (owner === "busy") return res.status(503).json({ error: "Mapping is busy. Please try again shortly." });
+
+    let result: MappingResult;
+    // Only switch to polling on the single-server Replit development preview.
+    // Autoscale requests may land on another instance.
+    const poll = setTimeout(() => {
+      if (process.env.REPLIT_DEV_DOMAIN && !process.env.REPLIT_DEPLOYMENT && !res.destroyed) {
+        res.status(202).json({ pending: true });
+      }
+    }, 10_000).unref();
+    try {
+      result = { graph: await extractGraph(inputs, model) };
+    } catch (err) {
+      result = { error: (err as Error).message };
+    } finally {
+      clearTimeout(poll);
+    }
+    try {
+      await mappingStore.finish(ticket, owner, result);
+    } catch {
+      // A storage failure should not prevent direct delivery of the map.
+      console.error("Could not cache mapping result");
+    }
+    if (!res.writableEnded && !res.destroyed) {
+      res.status("error" in result ? 500 : 200).json(result);
+    }
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }

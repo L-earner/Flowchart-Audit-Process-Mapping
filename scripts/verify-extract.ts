@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { extractGraph } from "../server/lib/llm.ts";
-import { validateProcessGraph } from "../shared/processGraph.ts";
+import { isConnected, validateProcessGraph } from "../shared/processGraph.ts";
 import { DEFAULT_MODEL_ID, providerFor } from "../shared/models.ts";
 import { geminiApiKey } from "../server/lib/providers/gemini.ts";
 
@@ -34,6 +34,7 @@ async function main() {
   const flatTranscript = transcript.replace(/\s+/g, " ");
   const checks: Array<[string, boolean]> = [
     ["graph validates structurally", ok],
+    ["all steps belong to one connected flow", isConnected(graph)],
     ["has a title", Boolean(graph.title)],
     ["has >= 2 actors", graph.actors.length >= 2],
     ["has >= 4 nodes", graph.nodes.length >= 4],

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  isConnected,
   normalizeProcessGraph,
   validateProcessGraph,
   PROCESS_GRAPH_SCHEMA,
@@ -110,3 +111,18 @@ test("JSON schema never asks the model for positions", () => {
 // Type-level guard: the fixture shape must stay assignable to ProcessGraph.
 const _typed: ProcessGraph = sampleGraph();
 void _typed;
+
+test("connectivity detects separate components even when every step has an edge", () => {
+  const graph = tinyGraph();
+  graph.nodes.push({ ...graph.nodes[1], id: "other" });
+  graph.edges = [
+    { id: "one", source: "s", target: "p" },
+    { id: "two", source: "other", target: "e" },
+    { id: "cycle", source: "p", target: "s" },
+  ];
+  assert.equal(isConnected(graph), false);
+  graph.edges.push({ id: "merge", source: "other", target: "p" });
+  assert.equal(isConnected(graph), true);
+  assert.equal(isConnected({ ...graph, nodes: [], edges: [] }), false);
+  assert.equal(isConnected({ ...graph, nodes: graph.nodes.slice(0, 1), edges: [] }), true);
+});

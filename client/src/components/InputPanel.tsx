@@ -45,6 +45,16 @@ export default function InputPanel({
   onSubmitLive,
   hasGraph,
 }: InputPanelProps) {
+  const [copyLabel, setCopyLabel] = useState("Copy transcript");
+  async function copyTranscript() {
+    try {
+      await navigator.clipboard.writeText(liveTranscript);
+      setCopyLabel("Copied");
+    } catch {
+      setCopyLabel("Select the transcript and copy it manually");
+    }
+    setTimeout(() => setCopyLabel("Copy transcript"), 2500);
+  }
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -64,6 +74,7 @@ export default function InputPanel({
             role="tab"
             aria-selected={tab === t.id}
             className={tab === t.id ? "active" : ""}
+            disabled={liveActive || busy}
             onClick={() => onTabChange(t.id)}
           >
             <Icon name={t.icon} size={14} />
@@ -166,7 +177,7 @@ export default function InputPanel({
               <button
                 className={`pf-block ${liveActive ? "pf-danger" : "pf-primary"}`}
                 onClick={onToggleLive}
-                disabled={Boolean(blockedReason)}
+                disabled={busy || Boolean(blockedReason)}
               >
                 <span className={`pf-rec ${liveActive ? "on" : ""}`} aria-hidden="true" />
                 {liveActive ? "Stop listening" : "Start listening"}
@@ -182,6 +193,9 @@ export default function InputPanel({
                   <span className="pf-muted">The transcript appears here as you speak.</span>
                 )}
               </div>
+              {liveTranscript.trim() && (
+                <button type="button" className="pf-link" onClick={copyTranscript}>{copyLabel}</button>
+              )}
               {liveTranscript.trim() && (
                 <button
                   className="pf-secondary pf-block"

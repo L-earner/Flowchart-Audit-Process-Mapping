@@ -62,7 +62,7 @@ test("manual canvas edits become an authoritative notice on the next turn", asyn
 test("rejected and malformed ops are reported and fed back next turn", async () => {
   const session = createSession(tinyGraph());
   const { generateOps, calls } = stubModel([
-    { ops: [{ op: "delete_node", id: "ghost" }, { op: "explode" }] },
+    { ops: [{ op: "delete_node", id: "ghost" }, { op: "explode" }], note: "Removed ghost" },
     { ops: [] },
   ]);
   const first = await processChunk(session, { chunk: "remove the ghost step" }, { generateOps });
@@ -70,6 +70,8 @@ test("rejected and malformed ops are reported and fed back next turn", async () 
     'delete_node — unknown node "ghost"',
     'malformed op — unknown op kind "explode"',
   ]);
+  assert.equal(first.note, undefined);
+  assert.equal(JSON.parse(session.history.at(-1)!.text).note, undefined);
   // The assistant turn only claims ops that actually applied.
   assert.deepEqual(JSON.parse(session.history.at(-1)!.text).ops, []);
 
